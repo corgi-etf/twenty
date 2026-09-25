@@ -26,6 +26,7 @@ type FrontComponentRendererProps = {
   frontComponentId: string;
   commandMenuItemId?: string;
   selectedRecordIds?: string[];
+  objectNameSingular?: string;
   timelineActivityId?: string;
   loadingFallback?: ReactNode;
   unavailableFallback?: ReactNode;
@@ -39,6 +40,7 @@ type FrontComponentRendererContentProps = {
   frontComponent: ResolvedFrontComponent;
   commandMenuItemId?: string;
   selectedRecordIds?: string[];
+  objectNameSingular?: string;
   timelineActivityId?: string;
   loadingFallback?: ReactNode;
 };
@@ -47,6 +49,7 @@ export const FrontComponentRenderer = ({
   frontComponentId,
   commandMenuItemId,
   selectedRecordIds,
+  objectNameSingular,
   timelineActivityId,
   loadingFallback,
   unavailableFallback,
@@ -73,6 +76,7 @@ export const FrontComponentRenderer = ({
           frontComponent={frontComponent}
           commandMenuItemId={commandMenuItemId}
           selectedRecordIds={selectedRecordIds}
+          objectNameSingular={objectNameSingular}
           timelineActivityId={timelineActivityId}
           loadingFallback={loadingFallback}
         />
@@ -85,6 +89,7 @@ const FrontComponentRendererContent = ({
   frontComponent,
   commandMenuItemId,
   selectedRecordIds,
+  objectNameSingular,
   timelineActivityId,
   loadingFallback,
 }: FrontComponentRendererContentProps) => {
@@ -108,6 +113,7 @@ const FrontComponentRendererContent = ({
     applicationId,
     commandMenuItemId,
     selectedRecordIds,
+    objectNameSingular,
     timelineActivityId,
     colorScheme,
   });
