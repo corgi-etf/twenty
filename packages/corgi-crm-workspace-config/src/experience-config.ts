@@ -63,6 +63,7 @@ const buildOperations = (snapshot: WorkspaceConfigSnapshot) => {
     'person.activeClient',
     'workspaceMember.accentPalette',
     'outreachActivity.activityType',
+    'outreachActivity.emailBody',
   ]);
   const fields = new Map(
     snapshot.objects.flatMap((object) =>
