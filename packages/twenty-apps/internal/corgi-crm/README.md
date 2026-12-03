@@ -406,7 +406,7 @@ member mapping is handled by the workspace configuration package.
 
 ## Reviewed experience backfill
 
-Install 1.3.0 and verify its metadata before previewing. Run from this directory
+Install 1.4.0 and verify its metadata before previewing. Run from this directory
 with `CORGI_CRM_URL` and `CORGI_CRM_WORKSPACE_ID`. Preview accepts a read-only
 `CORGI_CRM_API_KEY` or an admin session `CORGI_CRM_ACCESS_TOKEN`:
 
@@ -497,7 +497,7 @@ context after the journal is flushed and approval cleanup is confirmed.
 ## Guarded GitHub experience rollout
 
 `.github/workflows/crm-experience-rollout.yml` runs manually on `main` after both
-server and worker are stable on that exact workflow SHA and app 1.3.0 is installed.
+server and worker are stable on that exact workflow SHA and app 1.4.0 is installed.
 It uses the existing `CRM_E2E_LOGIN`, `CRM_E2E_PASSWORD`, and
 `CRM_E2E_WORKSPACE_NAME` administrator session through Chromium and `page.request`.
 It creates no API key. The authenticated workspace must be active **Corgi ETF**
