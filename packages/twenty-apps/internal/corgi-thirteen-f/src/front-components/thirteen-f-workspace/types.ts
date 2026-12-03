@@ -129,6 +129,47 @@ export type TargetFirmMatch = FirmTargetSummary & {
   crmCompanyId: string | null;
 };
 
+export type CompanyOutreachProfile = {
+  name: string;
+  firmType: string | null;
+  assetsUnderManagement: string | null;
+  employees: number | null;
+  totalAccounts: string | null;
+  investmentAdviserRepresentatives: string | null;
+};
+
+export type CompanyOutreachMethodCounts = {
+  phoneCall: number;
+  email: number;
+  linkedin: number;
+  meeting: number;
+  other: number;
+};
+
+export type CompanyOutreachSummary = {
+  companyId: string;
+  profile: CompanyOutreachProfile;
+  contacted: boolean;
+  lastContactedAt: string | null;
+  totalCount: number;
+  internalCount: number;
+  externalCount: number;
+  unassignedCount: number;
+  methodCounts: CompanyOutreachMethodCounts;
+};
+
+export type TargetIntelligence = {
+  targetTicker: string;
+  totalCount: number;
+  linkedCompanyCount: number;
+  contactedLinkedCount: number;
+  unmappedFirmCount: number;
+  matches: Array<{
+    match: TargetFirmMatch;
+    outreach: CompanyOutreachSummary | null;
+  }>;
+};
+
 export type HoldingsOrder = 'value_desc' | 'shares_desc' | 'ticker_asc';
 export type HoldersMode = 'exact' | 'latest';
 

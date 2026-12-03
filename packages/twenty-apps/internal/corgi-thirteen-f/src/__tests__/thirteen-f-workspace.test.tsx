@@ -144,6 +144,15 @@ describe('13F workspace journeys', () => {
     );
   });
 
+  it('tries exact target intelligence and falls back to normal search for zero rows', () => {
+    expect(workspaceSource).toContain('targetTickerFrom(trimmed)');
+    expect(workspaceSource).toContain('loadTargetIntelligence');
+    expect(workspaceSource).toMatch(
+      /intelligence\.totalCount > 0[\s\S]*kind: 'target'[\s\S]*action: 'search'/,
+    );
+    expect(workspaceSource).toContain('if (active) setDirectoryState');
+  });
+
   it('invalidates an in-flight load-more request before switching workspace scope', () => {
     expect(workspaceSource).toContain('invalidateLoadMoreRequest');
     expect(workspaceSource).toContain('finishLoadMoreRequest');

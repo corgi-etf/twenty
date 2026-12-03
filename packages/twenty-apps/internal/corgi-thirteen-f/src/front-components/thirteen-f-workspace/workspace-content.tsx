@@ -1,5 +1,7 @@
 import { RequestStateContent } from 'src/front-components/thirteen-f-workspace/request-state';
 import { UnifiedSearchResults } from 'src/front-components/thirteen-f-workspace/search-results';
+import { TargetHolderResults } from 'src/front-components/thirteen-f-workspace/target-holder-results';
+import { AppPath, navigate } from 'twenty-sdk/front-component';
 import type { ThirteenFWorkspaceController } from 'src/front-components/thirteen-f-workspace/workspace-controller';
 import { WORKSPACE_STYLES } from 'src/front-components/thirteen-f-workspace/workspace-styles';
 import {
@@ -109,7 +111,17 @@ export const WorkspaceContent = ({ controller }: WorkspaceContentProps) => {
       loadingLabel="Loading 13F data…"
     >
       {(result) =>
-        result.kind === 'search' ? (
+        result.kind === 'target' ? (
+          <TargetHolderResults
+            intelligence={result.intelligence}
+            onOpenCompany={(companyId) => {
+              void navigate(AppPath.RecordShowPage, {
+                objectNameSingular: 'company',
+                objectRecordId: companyId,
+              });
+            }}
+          />
+        ) : result.kind === 'search' ? (
           <UnifiedSearchResults
             results={result.results}
             onSelectFirm={controller.chooseFirm}
