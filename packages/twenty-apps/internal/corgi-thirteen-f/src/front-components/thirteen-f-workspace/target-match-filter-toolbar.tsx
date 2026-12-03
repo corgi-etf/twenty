@@ -250,7 +250,10 @@ export const TargetMatchFilterToolbar = ({
             aria-label="CRM mapping"
             value={filters.crmMapping}
             onChange={(event) =>
-              updateFilters('crmMapping', event.target.value as CrmMappingFilter)
+              updateFilters(
+                'crmMapping',
+                event.target.value as CrmMappingFilter,
+              )
             }
             style={STYLES.input}
           >

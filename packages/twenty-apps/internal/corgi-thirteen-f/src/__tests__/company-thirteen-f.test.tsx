@@ -168,7 +168,9 @@ describe('company 13F experience', () => {
     expect(html).toContain('aria-label="Filter by Corgi fund ticker"');
     expect(html).toContain('aria-label="Filter by relationship type"');
     expect(html).toContain('aria-label="Sort relevant funds by"');
-    expect(html).toContain('aria-label="Relevant fund sort direction: descending"');
+    expect(html).toContain(
+      'aria-label="Relevant fund sort direction: descending"',
+    );
     expect(html).toContain('Peer exposure');
   });
 

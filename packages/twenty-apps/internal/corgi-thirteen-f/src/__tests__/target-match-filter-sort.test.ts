@@ -279,7 +279,13 @@ describe('target match filter and sort', () => {
       }),
     );
     const high = row(
-      field === 'totalContactsMin' ? 'Many contacts' : field === 'aumMin' ? 'Large AUM' : field === 'portfolioValueMin' ? 'Large portfolio' : 'High peer',
+      field === 'totalContactsMin'
+        ? 'Many contacts'
+        : field === 'aumMin'
+          ? 'Large AUM'
+          : field === 'portfolioValueMin'
+            ? 'Large portfolio'
+            : 'High peer',
       {
         comparableAssets: [asset('HIGH', 'PEER_FUND', '8')],
         comparableExposurePercent: '12',
@@ -390,7 +396,10 @@ describe('target match filter and sort', () => {
       names(
         filterAndSortTargetMatches(
           [november, december, never],
-          filters({ lastContactedFrom: '2026-12-02', lastContactedTo: '2026-12-02' }),
+          filters({
+            lastContactedFrom: '2026-12-02',
+            lastContactedTo: '2026-12-02',
+          }),
           DEFAULT_TARGET_MATCH_SORT,
         ),
       ),
@@ -405,7 +414,10 @@ describe('target match filter and sort', () => {
     expect(
       filterAndSortTargetMatches(
         [november],
-        filters({ lastContactedFrom: '2026-12-02', lastContactedTo: '2026-11-01' }),
+        filters({
+          lastContactedFrom: '2026-12-02',
+          lastContactedTo: '2026-11-01',
+        }),
         DEFAULT_TARGET_MATCH_SORT,
       ),
     ).toEqual([]);
@@ -421,73 +433,76 @@ describe('target match filter and sort', () => {
     ['distinct_mapped_assets', ['Bravo', 'Alpha']],
     ['positions', ['Bravo', 'Alpha']],
     ['firm_name', ['Bravo', 'Alpha']],
-  ] as const)('sorts %s in both directions with nulls last', (field, descending) => {
-    const alpha = row(
-      'Alpha',
-      {
-        comparableAssets: [asset('ALPHA', 'PEER_FUND', '1')],
-        comparableExposurePercent: '1',
-        totalReportedValue: '100',
-        distinctComparableAssets: 1,
-        positionCount: 1,
-      },
-      outreach('company-alpha', {
-        profile: { ...outreach('x').profile, assetsUnderManagement: '$1M' },
-        lastContactedAt: '2026-01-01T00:00:00.000Z',
-        totalCount: 1,
-      }),
-    );
-    const bravo = row(
-      'Bravo',
-      {
-        comparableAssets: [asset('BRAVO', 'PEER_FUND', '2')],
-        comparableExposurePercent: '2',
-        totalReportedValue: '200',
-        distinctComparableAssets: 2,
-        positionCount: 2,
-      },
-      outreach('company-bravo', {
-        profile: { ...outreach('x').profile, assetsUnderManagement: '$2M' },
-        lastContactedAt: '2026-02-01T00:00:00.000Z',
-        totalCount: 2,
-      }),
-    );
-    const unknown = row(
-      'Unknown',
-      {
-        comparableAssets: [asset('UNKNOWN', 'REFERENCE_ASSET', null)],
-        comparableExposurePercent: null,
-        totalReportedValue: null,
-        distinctComparableAssets: Number.NaN,
-        positionCount: Number.NaN,
-      },
-      null,
-    );
-    const rows = [alpha, unknown, bravo];
+  ] as const)(
+    'sorts %s in both directions with nulls last',
+    (field, descending) => {
+      const alpha = row(
+        'Alpha',
+        {
+          comparableAssets: [asset('ALPHA', 'PEER_FUND', '1')],
+          comparableExposurePercent: '1',
+          totalReportedValue: '100',
+          distinctComparableAssets: 1,
+          positionCount: 1,
+        },
+        outreach('company-alpha', {
+          profile: { ...outreach('x').profile, assetsUnderManagement: '$1M' },
+          lastContactedAt: '2026-01-01T00:00:00.000Z',
+          totalCount: 1,
+        }),
+      );
+      const bravo = row(
+        'Bravo',
+        {
+          comparableAssets: [asset('BRAVO', 'PEER_FUND', '2')],
+          comparableExposurePercent: '2',
+          totalReportedValue: '200',
+          distinctComparableAssets: 2,
+          positionCount: 2,
+        },
+        outreach('company-bravo', {
+          profile: { ...outreach('x').profile, assetsUnderManagement: '$2M' },
+          lastContactedAt: '2026-02-01T00:00:00.000Z',
+          totalCount: 2,
+        }),
+      );
+      const unknown = row(
+        'Unknown',
+        {
+          comparableAssets: [asset('UNKNOWN', 'REFERENCE_ASSET', null)],
+          comparableExposurePercent: null,
+          totalReportedValue: null,
+          distinctComparableAssets: Number.NaN,
+          positionCount: Number.NaN,
+        },
+        null,
+      );
+      const rows = [alpha, unknown, bravo];
 
-    const desc = names(
-      filterAndSortTargetMatches(
-        rows,
-        DEFAULT_TARGET_MATCH_FILTERS,
-        sort({ field, direction: 'desc' }),
-      ),
-    );
-    const asc = names(
-      filterAndSortTargetMatches(
-        rows,
-        DEFAULT_TARGET_MATCH_FILTERS,
-        sort({ field, direction: 'asc' }),
-      ),
-    );
+      const desc = names(
+        filterAndSortTargetMatches(
+          rows,
+          DEFAULT_TARGET_MATCH_FILTERS,
+          sort({ field, direction: 'desc' }),
+        ),
+      );
+      const asc = names(
+        filterAndSortTargetMatches(
+          rows,
+          DEFAULT_TARGET_MATCH_FILTERS,
+          sort({ field, direction: 'asc' }),
+        ),
+      );
 
-    if (field === 'firm_name') {
-      expect(desc).toEqual(['Unknown', ...descending]);
-      expect(asc).toEqual(['Alpha', 'Bravo', 'Unknown']);
-    } else {
-      expect(desc).toEqual([...descending, 'Unknown']);
-      expect(asc).toEqual(['Alpha', 'Bravo', 'Unknown']);
-    }
-  });
+      if (field === 'firm_name') {
+        expect(desc).toEqual(['Unknown', ...descending]);
+        expect(asc).toEqual(['Alpha', 'Bravo', 'Unknown']);
+      } else {
+        expect(desc).toEqual([...descending, 'Unknown']);
+        expect(asc).toEqual(['Alpha', 'Bravo', 'Unknown']);
+      }
+    },
+  );
 
   it('derives sorted unique options from the full result set', () => {
     const rows = [
@@ -534,7 +549,11 @@ describe('target match filter and sort', () => {
 });
 
 describe('company relevant fund filter and sort', () => {
-  const target = (ticker: string, exposure: string, relationship: TargetFirmMatch['comparableAssets'][number]['mappingRelationship']) => ({
+  const target = (
+    ticker: string,
+    exposure: string,
+    relationship: TargetFirmMatch['comparableAssets'][number]['mappingRelationship'],
+  ) => ({
     ...row(ticker).match,
     targetTicker: ticker,
     comparableAssets: [asset(`${ticker}-ASSET`, relationship, exposure)],

@@ -135,9 +135,10 @@ export const parseMetricNumber = (
   if (typeof value !== 'string') return null;
   const normalized = value.trim();
   if (!normalized) return null;
-  const match = /^\$?((?:[0-9]+(?:,[0-9]{3})*)|(?:[0-9]+))(?:\.([0-9]+))?\s*([KMBT])?%?$/i.exec(
-    normalized,
-  );
+  const match =
+    /^\$?((?:[0-9]+(?:,[0-9]{3})*)|(?:[0-9]+))(?:\.([0-9]+))?\s*([KMBT])?%?$/i.exec(
+      normalized,
+    );
   if (!match) return null;
   const integer = match[1]?.replace(/,/g, '');
   if (!integer) return null;
@@ -307,10 +308,7 @@ const matchesFilters = (
     ) &&
     inRange(parseInteger(row.match.positionCount), ranges.positions) &&
     inRange(parseInteger(row.outreach?.totalCount), ranges.totalContacts) &&
-    inRange(
-      parseTimestamp(row.outreach?.lastContactedAt),
-      ranges.lastContacted,
-    )
+    inRange(parseTimestamp(row.outreach?.lastContactedAt), ranges.lastContacted)
   );
 };
 
@@ -363,9 +361,13 @@ const compareRows = (
     const result = compareKnown(leftValue, rightValue);
     if (result !== 0) return sort.direction === 'asc' ? result : -result;
   }
-  const byName = left.match.legalName.localeCompare(right.match.legalName, undefined, {
-    sensitivity: 'base',
-  });
+  const byName = left.match.legalName.localeCompare(
+    right.match.legalName,
+    undefined,
+    {
+      sensitivity: 'base',
+    },
+  );
   if (byName !== 0) return byName;
   return left.match.firmId.localeCompare(right.match.firmId);
 };
@@ -386,7 +388,11 @@ export const filterAndSortTargetMatches = (
       filters.portfolioValueMax,
     ),
     aum: parseRange(filters.aumMin, filters.aumMax),
-    positions: parseRange(filters.positionsMin, filters.positionsMax, parseInteger),
+    positions: parseRange(
+      filters.positionsMin,
+      filters.positionsMax,
+      parseInteger,
+    ),
     totalContacts: parseRange(
       filters.totalContactsMin,
       filters.totalContactsMax,
@@ -416,7 +422,9 @@ export const deriveTargetMatchFilterOptions = (
     }
   }
   return {
-    mappedTickers: [...tickers].sort((left, right) => left.localeCompare(right)),
+    mappedTickers: [...tickers].sort((left, right) =>
+      left.localeCompare(right),
+    ),
     relationships: RELATIONSHIP_ORDER.filter((value) =>
       relationships.has(value),
     ),
@@ -491,7 +499,9 @@ export const deriveCompanyFundFilterOptions = (
     }
   }
   return {
-    targetTickers: [...tickers].sort((left, right) => left.localeCompare(right)),
+    targetTickers: [...tickers].sort((left, right) =>
+      left.localeCompare(right),
+    ),
     relationships: RELATIONSHIP_ORDER.filter((relationship) =>
       relationships.has(relationship),
     ),
