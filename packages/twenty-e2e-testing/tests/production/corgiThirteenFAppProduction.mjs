@@ -162,16 +162,6 @@ const verifyIntelligenceContracts = async () => {
   if (typeof linkedMatch?.crmCompanyId !== 'string') {
     throw new Error('CHYG target holders contain no CRM-linked company');
   }
-  const outreach = await callInstalledAppRoute('outreach/company-summaries', {
-    companyIds: [linkedMatch.crmCompanyId],
-  });
-  if (
-    !Array.isArray(outreach?.items) ||
-    outreach.items.length !== 1 ||
-    outreach.items[0]?.companyId !== linkedMatch.crmCompanyId
-  ) {
-    throw new Error('Cross-app company outreach contract is invalid');
-  }
 };
 
 const assertTenant = (workspace) => {

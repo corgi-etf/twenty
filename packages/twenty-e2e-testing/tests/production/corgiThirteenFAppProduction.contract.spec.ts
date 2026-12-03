@@ -660,7 +660,6 @@ test('verifies the v0.5.0 runtime and intelligence contracts without exporting t
   expect(verifier).toContain('role.permissionFlags.length !== 0');
   expect(verifier).toContain("action: 'targetHolders'");
   expect(verifier).toContain("action: 'firmTargets'");
-  expect(verifier).toContain("'outreach/company-summaries'");
   expect(verifier).toContain("targetTicker: 'CHYG'");
   expect(verifier).not.toContain('UPLOAD_FILE');
 });

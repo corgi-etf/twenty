@@ -121,9 +121,12 @@ test('proves the exact tenant and native firm-first journeys through the CRM app
     'holdings',
     'search',
     'holders',
+    'targetHolders',
+    'firmTargets',
   ]) {
     expect(smoke).toContain(`action: '${action}'`);
   }
+  expect(smoke).toContain("'/s/outreach/company-summaries'");
   expect(smoke).toContain("const STABLE_TICKER_QUERY = 'ITA'");
   expect(smoke).toContain('MINIMUM_COUNTS');
   expect(smoke).toContain('assertNoRawFileArtifacts');
