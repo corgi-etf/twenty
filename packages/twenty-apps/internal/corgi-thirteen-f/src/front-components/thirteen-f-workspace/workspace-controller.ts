@@ -221,7 +221,7 @@ export const useThirteenFWorkspaceController = () => {
             action: 'search',
             q: trimmed,
             dateBasis,
-            limit: 40,
+            limit: 25,
           }).then(
             (results): DirectoryResult => ({
               kind: 'search',

@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 
 import {
-  LAST_STABLE_VERSION,
+  DASHBOARD_VERSION,
+  HISTORY_VERSION,
   PUBLISHED_VERSION,
   VERSION,
 } from './corgiThirteenFDeploymentState.mjs';
@@ -40,12 +41,12 @@ const application = {
   id: '6bf73145-5bb4-4a44-bb0e-8aeb9dcfdacb',
   universalIdentifier: APPLICATION_ID,
   applicationRegistrationId: REGISTRATION_ID,
-  version: LAST_STABLE_VERSION,
+  version: HISTORY_VERSION,
   state: 'INSTALLED',
 };
 
 const snapshot = ({
-  version = LAST_STABLE_VERSION,
+  version = HISTORY_VERSION,
   registrationVersion = VERSION,
   ...membershipOverrides
 } = {}) => ({
@@ -86,7 +87,30 @@ test('upgrades the exact prior release through the authenticated user session', 
   ]);
 });
 
-test('refuses the failed v0.3.0 recovery state until v0.4.0 is published', async () => {
+test('upgrades the installed dashboard release through the authenticated user session', async () => {
+  const snapshots = [
+    snapshot({ version: DASHBOARD_VERSION }),
+    snapshot({ version: VERSION }),
+  ];
+  const requested: unknown[] = [];
+
+  await expect(
+    upgradeCorgiThirteenFWithUserSession({
+      expectedUserWorkspaceId: USER_WORKSPACE_ID,
+      readSnapshot: async () => snapshots.shift(),
+      requestUpgrade: async (input: unknown) => {
+        requested.push(input);
+        return true;
+      },
+      wait: async () => undefined,
+    }),
+  ).resolves.toEqual({ status: 'upgraded' });
+  expect(requested).toEqual([
+    { appRegistrationId: REGISTRATION_ID, targetVersion: VERSION },
+  ]);
+});
+
+test('refuses the failed v0.3.0 recovery state until v0.4.2 is published', async () => {
   let upgradeRequests = 0;
 
   await expect(
@@ -107,7 +131,7 @@ test('refuses the failed v0.3.0 recovery state until v0.4.0 is published', async
   expect(upgradeRequests).toBe(0);
 });
 
-test('upgrades the failed v0.3.0 recovery state after v0.4.0 is published', async () => {
+test('upgrades the failed v0.3.0 recovery state after v0.4.2 is published', async () => {
   const snapshots = [
     snapshot({ version: PUBLISHED_VERSION }),
     snapshot({ version: VERSION }),
