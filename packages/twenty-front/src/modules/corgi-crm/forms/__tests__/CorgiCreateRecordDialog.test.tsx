@@ -7,7 +7,21 @@ import { CorgiCreateRecordDialog } from '../components/CorgiCreateRecordDialogHo
 const mockCreate = jest.fn();
 const mockClose = jest.fn();
 let mockRestrictedFields = {};
-const mockMetadata = {
+type MockMetadata = {
+  id: string;
+  labelSingular: string;
+  fields: Array<{
+    id: string;
+    name: string;
+    label: string;
+    type: string;
+    isActive: boolean;
+    isUIEditable: boolean;
+    options?: Array<{ value: string; label: string }>;
+  }>;
+};
+
+const companyMetadata: MockMetadata = {
   id: 'company-metadata',
   labelSingular: 'Company',
   fields: [
@@ -29,6 +43,7 @@ const mockMetadata = {
     },
   ],
 };
+let mockMetadata: MockMetadata = companyMetadata;
 jest.mock('@/object-metadata/hooks/useObjectMetadataItem', () => ({
   useObjectMetadataItem: () => ({ objectMetadataItem: mockMetadata }),
 }));
@@ -53,13 +68,16 @@ jest.mock('@/corgi-crm/settings/components/CorgiAccentPalettePicker', () => ({
 jest.mock('@/corgi-crm/relations/components/CorgiRelationPicker', () => ({
   CorgiRelationPicker: () => null,
 }));
-const show = (initialValues?: Record<string, unknown>) =>
+const show = (
+  initialValues?: Record<string, unknown>,
+  objectNameSingular = 'company',
+) =>
   render(
     <I18nProvider i18n={i18n}>
       <CorgiCreateRecordDialog
         dialog={{
           id: 'draft',
-          objectNameSingular: 'company',
+          objectNameSingular,
           resolve: jest.fn(),
           trigger: null,
           initialValues,
@@ -80,6 +98,7 @@ beforeAll(() => {
 beforeEach(() => {
   jest.clearAllMocks();
   mockRestrictedFields = {};
+  mockMetadata = companyMetadata;
 });
 
 it('cancel leaves no empty record', async () => {
@@ -149,6 +168,81 @@ it('saves a contextual draft without relationship fields from another object', a
     name: 'Linked company',
     activeClient: true,
   });
+});
+
+it('shows and saves email body only for email outreach', async () => {
+  const user = userEvent.setup();
+  mockMetadata = {
+    id: 'outreach-metadata',
+    labelSingular: 'Outreach Activity',
+    fields: [
+      {
+        id: 'activity-type',
+        name: 'activityType',
+        label: 'Activity type',
+        type: 'SELECT',
+        options: [{ value: 'EMAIL', label: 'Email' }],
+        isActive: true,
+        isUIEditable: true,
+      },
+      {
+        id: 'email-body',
+        name: 'emailBody',
+        label: 'Email body',
+        type: 'TEXT',
+        isActive: true,
+        isUIEditable: true,
+      },
+    ],
+  };
+  mockCreate.mockResolvedValueOnce({ id: 'email-activity' });
+  show({ activityType: 'EMAIL' }, 'outreachActivity');
+
+  await user.type(screen.getByLabelText('Email body'), '  Hello there.  ');
+  await user.click(screen.getByRole('button', { name: 'Save' }));
+
+  await waitFor(() => expect(mockCreate).toHaveBeenCalled());
+  expect(mockCreate).toHaveBeenCalledWith(
+    expect.objectContaining({ emailBody: 'Hello there.' }),
+  );
+});
+
+it('omits a stale email body from non-email outreach', async () => {
+  const user = userEvent.setup();
+  mockMetadata = {
+    id: 'outreach-metadata',
+    labelSingular: 'Outreach Activity',
+    fields: [
+      {
+        id: 'activity-type',
+        name: 'activityType',
+        label: 'Activity type',
+        type: 'SELECT',
+        options: [{ value: 'PHONE_CALL', label: 'Phone call' }],
+        isActive: true,
+        isUIEditable: true,
+      },
+      {
+        id: 'email-body',
+        name: 'emailBody',
+        label: 'Email body',
+        type: 'TEXT',
+        isActive: true,
+        isUIEditable: true,
+      },
+    ],
+  };
+  mockCreate.mockResolvedValueOnce({ id: 'call-activity' });
+  show(
+    { activityType: 'PHONE_CALL', emailBody: 'stale draft' },
+    'outreachActivity',
+  );
+
+  expect(screen.queryByLabelText('Email body')).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Save' }));
+
+  await waitFor(() => expect(mockCreate).toHaveBeenCalled());
+  expect(mockCreate.mock.calls[0][0]).not.toHaveProperty('emailBody');
 });
 
 it('logs one activity per ticked action, crediting the firm', async () => {

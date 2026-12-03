@@ -121,6 +121,7 @@ export const useQuickLogCompanyActivity = ({
     const selectedOption = activityTypeField?.options?.find(
       ({ value }) => value.toLowerCase() === values.activityType.toLowerCase(),
     );
+    const activityType = selectedOption?.value ?? values.activityType;
     if (activityTypeField?.type === 'SELECT' && !selectedOption) {
       enqueueErrorSnackBar({
         message: t`This activity type is unavailable. Reload and try again.`,
@@ -141,17 +142,21 @@ export const useQuickLogCompanyActivity = ({
     try {
       await createOneRecord({
         name: getCorgiActivityTitle({
-          activityType: selectedOption?.value ?? values.activityType,
+          activityType,
           companyId,
           companyName: company?.name,
           occurredAt,
         }),
         companyId,
         wholesalerId,
-        activityType: selectedOption?.value ?? values.activityType,
+        activityType,
         outcome: values.outcome,
         occurredAt,
         notes: values.notes.trim() || null,
+        emailBody:
+          activityType.toLowerCase() === 'email'
+            ? values.emailBody.trim() || null
+            : null,
         ...(values.contactId ? { contactId: values.contactId } : {}),
         ...(values.followUpDate
           ? {

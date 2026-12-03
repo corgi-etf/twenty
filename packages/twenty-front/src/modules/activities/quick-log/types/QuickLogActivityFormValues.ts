@@ -5,6 +5,7 @@ export type QuickLogActivityFormValues = {
   activityType: QuickLogActivityType;
   outcome: QuickLogOutcome;
   notes: string;
+  emailBody: string;
   contactId: string | null;
   followUpDate: string;
 };

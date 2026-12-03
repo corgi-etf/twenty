@@ -21,6 +21,7 @@ const REQUIRED_OUTREACH_FIELDS = [
   ['activityType', FieldMetadataType.TEXT],
   ['outcome', FieldMetadataType.TEXT],
   ['notes', FieldMetadataType.TEXT],
+  ['emailBody', FieldMetadataType.TEXT],
   ['occurredAt', FieldMetadataType.DATE_TIME],
   ['followUpDate', FieldMetadataType.DATE],
   ['company', FieldMetadataType.RELATION, 'company'],

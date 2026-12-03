@@ -352,6 +352,12 @@ export const CorgiCreateRecordDialog = ({
     }));
   }, [ownProfiles, isCompany, dialog.objectNameSingular]);
   const essentials = CORGI_CREATE_FIELDS[dialog.objectNameSingular] ?? ['name'];
+  const isEmailOutreachActivity =
+    dialog.objectNameSingular === 'outreachActivity' &&
+    String(draft.activityType ?? '').toLowerCase() === 'email';
+  const visibleEssentials = essentials.filter(
+    (fieldName) => fieldName !== 'emailBody' || isEmailOutreachActivity,
+  );
   const requiredFields =
     CORGI_REQUIRED_CREATE_FIELDS[dialog.objectNameSingular] ?? [];
   const editableFields = objectMetadataItem.fields.filter(
@@ -474,6 +480,16 @@ export const CorgiCreateRecordDialog = ({
         writableNames.has('followUpRequestKey')
       )
         input.followUpRequestKey = v4();
+      if (dialog.objectNameSingular === 'outreachActivity') {
+        if (isEmailOutreachActivity) {
+          input.emailBody =
+            typeof input.emailBody === 'string'
+              ? input.emailBody.trim() || null
+              : null;
+        } else {
+          delete input.emailBody;
+        }
+      }
       if (
         !input.name &&
         ['outreachActivity', 'meetingBooking'].includes(
@@ -567,7 +583,7 @@ export const CorgiCreateRecordDialog = ({
               <Trans>Check existing records before saving.</Trans>
             </StyledCorgiFormNotice>
           )}
-          {essentials.flatMap((name) => {
+          {visibleEssentials.flatMap((name) => {
             const field = editableFields.find(
               (candidate) => candidate.name === name,
             );

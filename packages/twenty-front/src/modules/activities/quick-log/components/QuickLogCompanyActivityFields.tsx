@@ -24,6 +24,7 @@ type QuickLogCompanyActivityFieldsProps = {
   activityType: QuickLogActivityType;
   outcome: QuickLogOutcome;
   notes: string;
+  emailBody: string;
   contactId: string | null;
   followUpDate: string;
   contactOptions: ContactOption[];
@@ -31,6 +32,7 @@ type QuickLogCompanyActivityFieldsProps = {
   onActivityTypeChange: (value: QuickLogActivityType) => void;
   onOutcomeChange: (value: QuickLogOutcome) => void;
   onNotesChange: (value: string) => void;
+  onEmailBodyChange: (value: string) => void;
   onContactIdChange: (value: string | null) => void;
   onFollowUpDateChange: (value: string) => void;
 };
@@ -46,6 +48,7 @@ export const QuickLogCompanyActivityFields = ({
   activityType,
   outcome,
   notes,
+  emailBody,
   contactId,
   followUpDate,
   contactOptions,
@@ -53,6 +56,7 @@ export const QuickLogCompanyActivityFields = ({
   onActivityTypeChange,
   onOutcomeChange,
   onNotesChange,
+  onEmailBodyChange,
   onContactIdChange,
   onFollowUpDateChange,
 }: QuickLogCompanyActivityFieldsProps) => {
@@ -95,6 +99,17 @@ export const QuickLogCompanyActivityFields = ({
         isDropdownInModal
         fullWidth
       />
+      {activityType === 'email' && (
+        <TextArea
+          textAreaId={`${instanceId}-email-body`}
+          label={t`Email body`}
+          placeholder={t`Paste or write the email body`}
+          value={emailBody}
+          onChange={onEmailBodyChange}
+          minRows={5}
+          maxRows={12}
+        />
+      )}
       <TextArea
         textAreaId={`${instanceId}-notes`}
         label={t`Notes`}

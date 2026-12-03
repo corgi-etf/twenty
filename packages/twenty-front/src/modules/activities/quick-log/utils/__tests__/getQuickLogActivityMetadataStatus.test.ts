@@ -15,6 +15,7 @@ const outreachFields = [
   { name: 'activityType', type: FieldMetadataType.TEXT },
   { name: 'outcome', type: FieldMetadataType.TEXT },
   { name: 'notes', type: FieldMetadataType.TEXT },
+  { name: 'emailBody', type: FieldMetadataType.TEXT },
   { name: 'occurredAt', type: FieldMetadataType.DATE_TIME },
   { name: 'followUpDate', type: FieldMetadataType.DATE },
   relationField('company', 'company'),
@@ -53,6 +54,24 @@ describe('getQuickLogActivityMetadataStatus', () => {
       isAvailable: false,
       reason: 'Follow-up field outcome is not configured.',
     });
+  });
+
+  it('requires the email body field before enabling quick log', () => {
+    const metadataWithoutEmailBody = configuredMetadata.map((item) =>
+      item.nameSingular === 'outreachActivity'
+        ? {
+            ...item,
+            fields: item.fields.filter((field) => field.name !== 'emailBody'),
+          }
+        : item,
+    );
+
+    expect(getQuickLogActivityMetadataStatus(metadataWithoutEmailBody)).toEqual(
+      {
+        isAvailable: false,
+        reason: 'Follow-up field emailBody is not configured.',
+      },
+    );
   });
 
   it('rejects a workspace without immutable member ownership', () => {

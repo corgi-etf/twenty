@@ -60,6 +60,7 @@ export const QuickLogCompanyActivityForm = ({
     QUICK_LOG_OUTCOMES[0].value,
   );
   const [notes, setNotes] = useState('');
+  const [emailBody, setEmailBody] = useState('');
   const [contactId, setContactId] = useState<string | null>(null);
   const [followUpDate, setFollowUpDate] = useState('');
 
@@ -72,6 +73,7 @@ export const QuickLogCompanyActivityForm = ({
       activityType,
       outcome,
       notes,
+      emailBody,
       contactId,
       followUpDate,
     });
@@ -93,6 +95,7 @@ export const QuickLogCompanyActivityForm = ({
         activityType={activityType}
         outcome={outcome}
         notes={notes}
+        emailBody={emailBody}
         contactId={contactId}
         followUpDate={followUpDate}
         contactOptions={quickLog.contactOptions}
@@ -100,6 +103,7 @@ export const QuickLogCompanyActivityForm = ({
         onActivityTypeChange={setActivityType}
         onOutcomeChange={setOutcome}
         onNotesChange={setNotes}
+        onEmailBodyChange={setEmailBody}
         onContactIdChange={setContactId}
         onFollowUpDateChange={setFollowUpDate}
       />

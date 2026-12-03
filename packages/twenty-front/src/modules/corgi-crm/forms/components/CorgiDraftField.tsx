@@ -282,10 +282,17 @@ export const CorgiDraftField = ({
     return (
       <StyledCorgiFormField>
         {fieldLabel}
-        <input
-          value={typeof value === 'string' ? value : ''}
-          onChange={(event) => onChange(event.target.value)}
-        />
+        {field.name === 'emailBody' ? (
+          <textarea
+            value={typeof value === 'string' ? value : ''}
+            onChange={(event) => onChange(event.target.value)}
+          />
+        ) : (
+          <input
+            value={typeof value === 'string' ? value : ''}
+            onChange={(event) => onChange(event.target.value)}
+          />
+        )}
       </StyledCorgiFormField>
     );
   return null;
