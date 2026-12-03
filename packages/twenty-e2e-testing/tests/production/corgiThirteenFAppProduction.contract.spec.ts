@@ -42,6 +42,20 @@ const deploymentState = readFileSync(
   join(__dirname, 'corgiThirteenFDeploymentState.mjs'),
   'utf8',
 );
+const targetIntelligence = readFileSync(
+  join(
+    repositoryRoot,
+    'packages/twenty-apps/internal/corgi-thirteen-f/src/front-components/thirteen-f-workspace/target-intelligence.ts',
+  ),
+  'utf8',
+);
+const targetIntelligenceTests = readFileSync(
+  join(
+    repositoryRoot,
+    'packages/twenty-apps/internal/corgi-thirteen-f/src/__tests__/target-intelligence.test.tsx',
+  ),
+  'utf8',
+);
 const tenantVerifier = readFileSync(
   join(__dirname, 'corgiThirteenFDeploymentTenant.production.spec.ts'),
   'utf8',
@@ -688,6 +702,19 @@ test('verifies the v0.6.0 runtime and intelligence contracts without exporting t
   expect(verifier).toContain('asset.mappingConfidence');
   expect(verifier).toContain('asset.mappingWeightPercent');
   expect(verifier).toContain('asset.mappingRationale');
+  expect(verifier).toContain("mappingRelationship === 'PEER_FUND'");
+  expect(targetIntelligence).toContain('const peerMatches = matches.filter');
+  expect(targetIntelligence).toContain(
+    "asset.mappingRelationship === 'PEER_FUND'",
+  );
+  expect(targetIntelligence).toContain('peerFundContactedFirmCount');
+  expect(targetIntelligence).toContain('peerFundOutreachProfiledFirmCount');
+  expect(targetIntelligenceTests).toContain(
+    'excludes reference-only firms from the peer-fund contacted denominator',
+  );
+  expect(targetIntelligenceTests).toContain(
+    "mappingRelationship: 'REFERENCE_ASSET'",
+  );
   expect(verifier).not.toContain('UPLOAD_FILE');
 });
 

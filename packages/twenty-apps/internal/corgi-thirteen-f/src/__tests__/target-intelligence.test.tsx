@@ -146,6 +146,12 @@ describe('target intelligence', () => {
       outreachProfiledCompanyCount: 101,
       outreachUnavailableCompanyCount: 0,
       unmappedFirmCount: 1,
+      peerFundFirmCount: 102,
+      peerFundLinkedFirmCount: 101,
+      peerFundContactedFirmCount: 40,
+      peerFundOutreachProfiledFirmCount: 101,
+      peerFundOutreachUnavailableFirmCount: 0,
+      peerFundUnmappedFirmCount: 1,
     });
     expect(intelligence.matches).toHaveLength(102);
   });
@@ -192,9 +198,54 @@ describe('target intelligence', () => {
         contactedLinkedCount: expectedContacted,
         outreachProfiledCompanyCount: expectedProfiled,
         outreachUnavailableCompanyCount: expectedUnavailable,
+        peerFundFirmCount: 3,
+        peerFundLinkedFirmCount: 3,
+        peerFundContactedFirmCount: expectedContacted,
+        peerFundOutreachProfiledFirmCount: expectedProfiled,
+        peerFundOutreachUnavailableFirmCount: expectedUnavailable,
+        peerFundUnmappedFirmCount: 0,
       });
     },
   );
+
+  it('excludes reference-only firms from the peer-fund contacted denominator', async () => {
+    const referenceOnly = {
+      ...match(3),
+      comparableAssets: [
+        {
+          ...match(3).comparableAssets[0]!,
+          mappingRelationship: 'REFERENCE_ASSET' as const,
+          ticker: 'KWH',
+        },
+      ],
+    };
+    const intelligence = await loadTargetIntelligence('CHYG', {
+      queryTargetHolders: vi.fn().mockResolvedValue({
+        items: [match(1), match(2), referenceOnly],
+        totalCount: 3,
+        pageInfo: { hasNextPage: false, endCursor: null },
+      }),
+      queryCompanySummaries: vi
+        .fn()
+        .mockResolvedValue([
+          summary(1, true),
+          summary(2, false),
+          summary(3, true),
+        ]),
+    });
+
+    expect(intelligence).toMatchObject({
+      totalCount: 3,
+      contactedLinkedCount: 2,
+      outreachProfiledCompanyCount: 3,
+      peerFundFirmCount: 2,
+      peerFundLinkedFirmCount: 2,
+      peerFundContactedFirmCount: 1,
+      peerFundOutreachProfiledFirmCount: 2,
+      peerFundOutreachUnavailableFirmCount: 0,
+      peerFundUnmappedFirmCount: 0,
+    });
+  });
 
   it('calls the authenticated CRM summary route without exposing 13F credentials', async () => {
     const fetcher = vi.fn().mockResolvedValue(
@@ -315,6 +366,12 @@ describe('target intelligence', () => {
           outreachProfiledCompanyCount: 2,
           outreachUnavailableCompanyCount: 0,
           unmappedFirmCount: 1,
+          peerFundFirmCount: 3,
+          peerFundLinkedFirmCount: 2,
+          peerFundContactedFirmCount: 1,
+          peerFundOutreachProfiledFirmCount: 2,
+          peerFundOutreachUnavailableFirmCount: 0,
+          peerFundUnmappedFirmCount: 1,
           matches: [
             { match: match(1), outreach: summary(1, true) },
             { match: match(2), outreach: summary(2, false) },
@@ -334,9 +391,14 @@ describe('target intelligence', () => {
     );
 
     expect(html).toContain('50%');
-    expect(html).toContain('contacted among available outreach profiles');
+    expect(html).toContain('Peer-fund firms contacted');
+    expect(html).toContain(
+      'contacted among peer-fund firms with available outreach profiles',
+    );
     expect(html).toContain('33.3%');
-    expect(html).toContain('known lower bound across all matching firms');
+    expect(html).toContain('peer-fund known lower bound');
+    expect(html).toContain('All mapped-asset firms contacted');
+    expect(html).toContain('all mapped-asset known lower bound');
     expect(html).toContain('1 unmapped firm');
     expect(html).toContain('SHYG');
     expect(html).toContain('1.25%');
@@ -396,6 +458,12 @@ describe('target intelligence', () => {
           outreachProfiledCompanyCount: 1,
           outreachUnavailableCompanyCount: 0,
           unmappedFirmCount: 0,
+          peerFundFirmCount: 1,
+          peerFundLinkedFirmCount: 1,
+          peerFundContactedFirmCount: 0,
+          peerFundOutreachProfiledFirmCount: 1,
+          peerFundOutreachUnavailableFirmCount: 0,
+          peerFundUnmappedFirmCount: 0,
           matches: [
             {
               match: {
@@ -433,6 +501,12 @@ describe('target intelligence', () => {
           outreachProfiledCompanyCount: 1,
           outreachUnavailableCompanyCount: 1,
           unmappedFirmCount: 0,
+          peerFundFirmCount: 2,
+          peerFundLinkedFirmCount: 2,
+          peerFundContactedFirmCount: 1,
+          peerFundOutreachProfiledFirmCount: 1,
+          peerFundOutreachUnavailableFirmCount: 1,
+          peerFundUnmappedFirmCount: 0,
           matches: [
             { match: match(1), outreach: summary(1, true) },
             { match: match(2), outreach: null },
@@ -443,8 +517,10 @@ describe('target intelligence', () => {
     );
 
     expect(html).toContain('100%');
-    expect(html).toContain('contacted among available outreach profiles');
-    expect(html).toContain('1 of 2 linked companies unavailable');
+    expect(html).toContain(
+      'contacted among peer-fund firms with available outreach profiles',
+    );
+    expect(html).toContain('1 of 2 peer-fund linked firms unavailable');
     expect(html).toContain('Outreach and company profile unavailable');
     expect(html).not.toContain('Unknown — firm is not mapped to CRM');
   });

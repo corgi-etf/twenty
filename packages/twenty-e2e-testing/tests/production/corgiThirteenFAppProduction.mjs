@@ -165,6 +165,9 @@ const assertTargetMapping = (target, targetTicker) => {
       throw new Error(`${targetTicker} mapped asset provenance is invalid`);
     }
   }
+  return target.comparableAssets.some(
+    ({ mappingRelationship }) => mappingRelationship === 'PEER_FUND',
+  );
 };
 
 const verifyIntelligenceContracts = async () => {
@@ -173,6 +176,7 @@ const verifyIntelligenceContracts = async () => {
   for (const targetTicker of TARGET_TICKERS) {
     let cursor;
     let firstMatch;
+    let peerFundHolderFound = false;
 
     for (let page = 0; page < 5; page += 1) {
       const holders = await callInstalledAppRoute('thirteen-f/query', {
@@ -192,7 +196,8 @@ const verifyIntelligenceContracts = async () => {
         throw new Error(`${targetTicker} target holder contract is invalid`);
       }
       for (const match of holders.items) {
-        assertTargetMapping(match, targetTicker);
+        peerFundHolderFound =
+          assertTargetMapping(match, targetTicker) || peerFundHolderFound;
       }
       firstMatch ??= holders.items[0];
       if (targetTicker === 'CHYG') {
@@ -202,8 +207,7 @@ const verifyIntelligenceContracts = async () => {
       }
       if (
         !holders.pageInfo.hasNextPage ||
-        targetTicker !== 'CHYG' ||
-        linkedMatch
+        (peerFundHolderFound && (targetTicker !== 'CHYG' || linkedMatch))
       ) {
         break;
       }
@@ -213,7 +217,7 @@ const verifyIntelligenceContracts = async () => {
       cursor = holders.pageInfo.endCursor;
     }
 
-    if (typeof firstMatch?.firmId !== 'string') {
+    if (typeof firstMatch?.firmId !== 'string' || !peerFundHolderFound) {
       throw new Error(`${targetTicker} target holder result is invalid`);
     }
 

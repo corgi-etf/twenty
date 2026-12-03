@@ -113,9 +113,7 @@ export type TargetMappingSource =
   | 'LATEST_HOLDINGS'
   | 'TWELVE_DATA_CATEGORY';
 
-export type TargetMappingMode =
-  | 'NORMALIZED_DICTIONARY'
-  | 'LEGACY_FALLBACK';
+export type TargetMappingMode = 'NORMALIZED_DICTIONARY' | 'LEGACY_FALLBACK';
 
 export type TargetComparableAsset = {
   securityId: string;
@@ -186,6 +184,12 @@ export type CompanyOutreachSummary = {
 
 export type TargetIntelligence = {
   targetTicker: string;
+  peerFundFirmCount: number;
+  peerFundLinkedFirmCount: number;
+  peerFundContactedFirmCount: number;
+  peerFundOutreachProfiledFirmCount: number;
+  peerFundOutreachUnavailableFirmCount: number;
+  peerFundUnmappedFirmCount: number;
   totalCount: number;
   linkedCompanyCount: number;
   contactedLinkedCount: number;
