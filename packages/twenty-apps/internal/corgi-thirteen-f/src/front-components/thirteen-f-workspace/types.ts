@@ -99,6 +99,36 @@ export type CompanySummary = {
   firm: FirmSummary;
 } | null;
 
+export type TargetComparableAsset = {
+  securityId: string;
+  ticker: string | null;
+  issuerName: string | null;
+  sharesOrPrincipal: string | null;
+  reportedValue: string | null;
+  reportedValueUnit: 'USD' | 'USD_THOUSANDS';
+  portfolioPercent: string | null;
+  ownershipPercent: string | null;
+};
+
+export type FirmTargetSummary = {
+  targetTicker: string;
+  asOfDate: string;
+  dateBasis: DateBasis;
+  coverage: string | null;
+  comparableAssets: TargetComparableAsset[];
+  distinctComparableAssets: number;
+  comparableExposurePercent: string | null;
+  positionCount: number;
+  totalReportedValue: string | null;
+};
+
+export type TargetFirmMatch = FirmTargetSummary & {
+  firmId: string;
+  legalName: string;
+  cik: string | null;
+  crmCompanyId: string | null;
+};
+
 export type HoldingsOrder = 'value_desc' | 'shares_desc' | 'ticker_asc';
 export type HoldersMode = 'exact' | 'latest';
 
@@ -134,4 +164,11 @@ export type ThirteenFQuery =
       cursor?: string;
       limit?: number;
     }
+  | {
+      action: 'targetHolders';
+      targetTicker: string;
+      cursor?: string;
+      limit?: number;
+    }
+  | { action: 'firmTargets'; firmId: string }
   | { action: 'company'; companyId: string };
