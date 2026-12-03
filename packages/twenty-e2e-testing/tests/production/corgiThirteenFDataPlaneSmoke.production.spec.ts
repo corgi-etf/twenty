@@ -166,7 +166,7 @@ const assertNoRawFileArtifacts = (value: unknown): void => {
 const assertTargetMapping = (
   target: TargetHolder | undefined,
   targetTicker: (typeof TARGET_TICKERS)[number],
-): void => {
+): boolean => {
   expect(target?.targetTicker).toBe(targetTicker);
   expect(target?.mappingMode).toBe('NORMALIZED_DICTIONARY');
   expect(target?.mappingSetVersion).toEqual(expect.any(String));
@@ -195,6 +195,11 @@ const assertTargetMapping = (
     expect(asset.mappingRationale).toEqual(expect.any(String));
     expect(asset.mappingRationale?.length).toBeGreaterThan(0);
   }
+  return Boolean(
+    target?.comparableAssets?.some(
+      ({ mappingRelationship }) => mappingRelationship === 'PEER_FUND',
+    ),
+  );
 };
 
 test.describe.configure({ retries: 0 });
@@ -333,6 +338,7 @@ test('serves native firm and reverse-holding data through the authenticated CRM 
   for (const targetTicker of TARGET_TICKERS) {
     let targetCursor: string | undefined;
     let firstTargetHolder: TargetHolder | undefined;
+    let peerFundHolderFound = false;
 
     for (let pageNumber = 0; pageNumber < 5; pageNumber += 1) {
       const targetHolders = await query<PageEnvelope<TargetHolder>>(
@@ -348,7 +354,9 @@ test('serves native firm and reverse-holding data through the authenticated CRM 
       expect(targetHolders.totalCount).toBeGreaterThan(0);
       expect(targetHolders.items?.length).toBeGreaterThan(0);
       for (const targetHolder of targetHolders.items ?? []) {
-        assertTargetMapping(targetHolder, targetTicker);
+        peerFundHolderFound =
+          assertTargetMapping(targetHolder, targetTicker) ||
+          peerFundHolderFound;
       }
       firstTargetHolder ??= targetHolders.items?.[0];
       if (targetTicker === 'CHYG') {
@@ -359,8 +367,7 @@ test('serves native firm and reverse-holding data through the authenticated CRM 
 
       if (
         !targetHolders.pageInfo?.hasNextPage ||
-        targetTicker !== 'CHYG' ||
-        linkedTargetHolder
+        (peerFundHolderFound && (targetTicker !== 'CHYG' || linkedTargetHolder))
       ) {
         break;
       }
@@ -369,6 +376,7 @@ test('serves native firm and reverse-holding data through the authenticated CRM 
     }
 
     expect(firstTargetHolder?.firmId).toMatch(UUID_PATTERN);
+    expect(peerFundHolderFound).toBe(true);
     assertTargetMapping(firstTargetHolder, targetTicker);
 
     const firmTargets = await query<FirmTarget[]>(

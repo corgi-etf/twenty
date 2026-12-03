@@ -348,10 +348,23 @@ test('renders and navigates the native 13F page without a FrontComponent runtime
     }),
   ).toBeVisible();
   await expect(
-    targetHolders.getByText(/contacted among available outreach profiles/),
+    targetHolders.getByText('Peer-fund firms contacted', { exact: true }),
   ).toBeVisible();
   await expect(
-    targetHolders.getByText(/known lower bound across all matching firms/),
+    targetHolders.getByText(
+      /contacted among peer-fund firms with available outreach profiles/,
+    ),
+  ).toBeVisible();
+  await expect(
+    targetHolders.getByText(/peer-fund known lower bound/),
+  ).toBeVisible();
+  await expect(
+    targetHolders.getByText('All mapped-asset firms contacted', {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    targetHolders.getByText(/all mapped-asset known lower bound/),
   ).toBeVisible();
   await expect(
     targetHolders.getByText(/^\d+(?:\.\d+)?%$/, { exact: true }).first(),

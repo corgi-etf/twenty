@@ -263,6 +263,44 @@ export const TargetHolderResults = ({
     </div>
     <div style={STYLES.summaryGrid}>
       <div style={STYLES.metric}>
+        <strong>Peer-fund firms contacted</strong>
+        <div style={STYLES.metricValue}>
+          {formatRate(
+            intelligence.peerFundContactedFirmCount,
+            intelligence.peerFundOutreachProfiledFirmCount,
+          )}
+        </div>
+        <div style={STYLES.muted}>
+          contacted among peer-fund firms with available outreach profiles ·{' '}
+          {formatCount(intelligence.peerFundContactedFirmCount)} of{' '}
+          {formatCount(intelligence.peerFundOutreachProfiledFirmCount)}
+        </div>
+        <div style={STYLES.muted}>
+          {intelligence.peerFundOutreachUnavailableFirmCount > 0
+            ? `${formatCount(intelligence.peerFundOutreachUnavailableFirmCount)} of ${formatCount(intelligence.peerFundLinkedFirmCount)} peer-fund linked firms unavailable`
+            : `Outreach available for all ${formatCount(intelligence.peerFundLinkedFirmCount)} peer-fund linked firms`}
+        </div>
+        <div style={STYLES.muted}>
+          {formatCount(intelligence.peerFundFirmCount)} peer-fund matching firms{' '}
+          · {formatCount(intelligence.peerFundUnmappedFirmCount)} unmapped
+        </div>
+      </div>
+      <div style={STYLES.metric}>
+        <strong>Peer-fund coverage context</strong>
+        <div style={STYLES.metricValue}>
+          {formatRate(
+            intelligence.peerFundContactedFirmCount,
+            intelligence.peerFundFirmCount,
+          )}
+        </div>
+        <div style={STYLES.muted}>
+          peer-fund known lower bound across all peer-fund matching firms ·{' '}
+          {formatCount(intelligence.peerFundContactedFirmCount)} of{' '}
+          {formatCount(intelligence.peerFundFirmCount)}
+        </div>
+      </div>
+      <div style={STYLES.metric}>
+        <strong>All mapped-asset firms contacted</strong>
         <div style={STYLES.metricValue}>
           {formatRate(
             intelligence.contactedLinkedCount,
@@ -270,17 +308,18 @@ export const TargetHolderResults = ({
           )}
         </div>
         <div style={STYLES.muted}>
-          contacted among available outreach profiles ·{' '}
-          {formatCount(intelligence.contactedLinkedCount)} of{' '}
+          contacted among all mapped-asset firms with available outreach{' '}
+          profiles · {formatCount(intelligence.contactedLinkedCount)} of{' '}
           {formatCount(intelligence.outreachProfiledCompanyCount)}
         </div>
         <div style={STYLES.muted}>
           {intelligence.outreachUnavailableCompanyCount > 0
-            ? `${formatCount(intelligence.outreachUnavailableCompanyCount)} of ${formatCount(intelligence.linkedCompanyCount)} linked companies unavailable`
-            : `Outreach available for all ${formatCount(intelligence.linkedCompanyCount)} linked companies`}
+            ? `${formatCount(intelligence.outreachUnavailableCompanyCount)} of ${formatCount(intelligence.linkedCompanyCount)} all-mapped linked companies unavailable`
+            : `Outreach available for all ${formatCount(intelligence.linkedCompanyCount)} all-mapped linked companies`}
         </div>
       </div>
       <div style={STYLES.metric}>
+        <strong>All mapped-asset coverage context</strong>
         <div style={STYLES.metricValue}>
           {formatRate(
             intelligence.contactedLinkedCount,
@@ -288,7 +327,7 @@ export const TargetHolderResults = ({
           )}
         </div>
         <div style={STYLES.muted}>
-          known lower bound across all matching firms ·{' '}
+          all mapped-asset known lower bound across all matching firms ·{' '}
           {formatCount(intelligence.contactedLinkedCount)} of{' '}
           {formatCount(intelligence.totalCount)}
         </div>

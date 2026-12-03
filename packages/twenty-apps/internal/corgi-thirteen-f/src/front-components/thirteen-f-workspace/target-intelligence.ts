@@ -124,9 +124,32 @@ export const loadTargetIntelligence = async (
   const outreachProfiledCompanyCount = linkedCompanyIds.filter((companyId) =>
     outreachByCompanyId.has(companyId),
   ).length;
+  const peerMatches = matches.filter((match) =>
+    match.comparableAssets.some(
+      (asset) => asset.mappingRelationship === 'PEER_FUND',
+    ),
+  );
+  const peerLinkedMatches = peerMatches.filter(
+    (match): match is TargetFirmMatch & { crmCompanyId: string } =>
+      typeof match.crmCompanyId === 'string',
+  );
+  const peerFundOutreachProfiledFirmCount = peerLinkedMatches.filter((match) =>
+    outreachByCompanyId.has(match.crmCompanyId),
+  ).length;
 
   return {
     targetTicker,
+    peerFundFirmCount: peerMatches.length,
+    peerFundLinkedFirmCount: peerLinkedMatches.length,
+    peerFundContactedFirmCount: peerLinkedMatches.filter(
+      (match) => outreachByCompanyId.get(match.crmCompanyId)?.contacted,
+    ).length,
+    peerFundOutreachProfiledFirmCount,
+    peerFundOutreachUnavailableFirmCount:
+      peerLinkedMatches.length - peerFundOutreachProfiledFirmCount,
+    peerFundUnmappedFirmCount: peerMatches.filter(
+      (match) => !match.crmCompanyId,
+    ).length,
     totalCount: totalCount ?? 0,
     linkedCompanyCount: linkedCompanyIds.length,
     contactedLinkedCount: linkedCompanyIds.filter(

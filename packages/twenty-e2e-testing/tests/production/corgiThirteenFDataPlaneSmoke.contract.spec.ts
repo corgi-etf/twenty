@@ -94,9 +94,13 @@ test('renders the authenticated native page after the data-plane smoke', () => {
     '`${TARGET_TICKER} mapped-asset holders`',
   );
   expect(frontComponentSmoke).toContain('`${TARGET_TICKER} matching firms`');
+  expect(frontComponentSmoke).toContain("'Peer-fund firms contacted'");
   expect(frontComponentSmoke).toContain(
-    '/contacted among available outreach profiles/',
+    '/contacted among peer-fund firms with available outreach profiles/',
   );
+  expect(frontComponentSmoke).toContain('/peer-fund known lower bound/');
+  expect(frontComponentSmoke).toContain("'All mapped-asset firms contacted'");
+  expect(frontComponentSmoke).toContain('/all mapped-asset known lower bound/');
   expect(frontComponentSmoke).toContain(
     "'Mapped exposure (not a similarity score)'",
   );
@@ -148,6 +152,8 @@ test('proves the exact tenant and native firm-first journeys through the CRM app
   expect(smoke).toContain('mappingSetVersion');
   expect(smoke).toContain('mappingRelationship');
   expect(smoke).toContain('mappingConfidence');
+  expect(smoke).toContain('peerFundHolderFound');
+  expect(smoke).toContain("mappingRelationship === 'PEER_FUND'");
   expect(smoke).toContain('MINIMUM_COUNTS');
   expect(smoke).toContain('assertNoRawFileArtifacts');
   expect(smoke).toContain('RAW_FILE_ARTIFACT_PATTERN');
