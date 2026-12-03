@@ -134,10 +134,58 @@ describe('target intelligence', () => {
       totalCount: 102,
       linkedCompanyCount: 101,
       contactedLinkedCount: 40,
+      outreachProfiledCompanyCount: 101,
+      outreachUnavailableCompanyCount: 0,
       unmappedFirmCount: 1,
     });
     expect(intelligence.matches).toHaveLength(102);
   });
+
+  it.each([
+    {
+      label: 'unavailable',
+      queryCompanySummaries: vi
+        .fn<(companyIds: string[]) => Promise<CompanyOutreachSummary[]>>()
+        .mockRejectedValue(new Error('route unavailable')),
+      expectedProfiled: 0,
+      expectedUnavailable: 3,
+      expectedContacted: 0,
+    },
+    {
+      label: 'incomplete',
+      queryCompanySummaries: vi
+        .fn<(companyIds: string[]) => Promise<CompanyOutreachSummary[]>>()
+        .mockResolvedValue([summary(1, true)]),
+      expectedProfiled: 1,
+      expectedUnavailable: 2,
+      expectedContacted: 1,
+    },
+  ])(
+    'keeps all target holders when CRM outreach enrichment is $label',
+    async ({
+      queryCompanySummaries,
+      expectedProfiled,
+      expectedUnavailable,
+      expectedContacted,
+    }) => {
+      const intelligence = await loadTargetIntelligence('CHYG', {
+        queryTargetHolders: vi.fn().mockResolvedValue({
+          items: [match(1), match(2), match(3)],
+          totalCount: 3,
+          pageInfo: { hasNextPage: false, endCursor: null },
+        }),
+        queryCompanySummaries,
+      });
+
+      expect(intelligence.matches).toHaveLength(3);
+      expect(intelligence).toMatchObject({
+        linkedCompanyCount: 3,
+        contactedLinkedCount: expectedContacted,
+        outreachProfiledCompanyCount: expectedProfiled,
+        outreachUnavailableCompanyCount: expectedUnavailable,
+      });
+    },
+  );
 
   it('calls the authenticated CRM summary route without exposing 13F credentials', async () => {
     const fetcher = vi.fn().mockResolvedValue(
@@ -200,11 +248,21 @@ describe('target intelligence', () => {
           totalCount: 3,
           linkedCompanyCount: 2,
           contactedLinkedCount: 1,
+          outreachProfiledCompanyCount: 2,
+          outreachUnavailableCompanyCount: 0,
           unmappedFirmCount: 1,
           matches: [
             { match: match(1), outreach: summary(1, true) },
             { match: match(2), outreach: summary(2, false) },
-            { match: { ...match(3), crmCompanyId: null }, outreach: null },
+            {
+              match: {
+                ...match(3),
+                crmCompanyId: null,
+                comparableExposurePercent: null,
+                totalReportedValue: null,
+              },
+              outreach: null,
+            },
           ],
         }}
         onOpenCompany={() => undefined}
@@ -212,7 +270,7 @@ describe('target intelligence', () => {
     );
 
     expect(html).toContain('50%');
-    expect(html).toContain('contacted linked companies');
+    expect(html).toContain('contacted among available outreach profiles');
     expect(html).toContain('33.3%');
     expect(html).toContain('known lower bound across all matching firms');
     expect(html).toContain('1 unmapped firm');
@@ -222,5 +280,40 @@ describe('target intelligence', () => {
     expect(html).toContain('42');
     expect(html).toContain('Internal 2 · External 1 · Unassigned 0');
     expect(html).toContain('Email 1 · Phone 1 · LinkedIn 1');
+    expect(html).toContain('Comparable exposure (not a similarity score)');
+    expect(html).toContain('1.25% average');
+    expect(html).toContain('2 of 3 matching firms have known exposure');
+    expect(html).toContain('Median portfolio $4M');
+    expect(html).toContain('2 of 3 known portfolio values');
+    expect(html).toContain('Median AUM $2.5B');
+    expect(html).toContain('Median employees 42');
+    expect(html).toContain('2 of 3 matching firms have CRM size profiles');
+  });
+
+  it('labels partial outreach coverage without treating missing summaries as not contacted', () => {
+    const html = renderToStaticMarkup(
+      <TargetHolderResults
+        intelligence={{
+          targetTicker: 'CHYG',
+          totalCount: 2,
+          linkedCompanyCount: 2,
+          contactedLinkedCount: 1,
+          outreachProfiledCompanyCount: 1,
+          outreachUnavailableCompanyCount: 1,
+          unmappedFirmCount: 0,
+          matches: [
+            { match: match(1), outreach: summary(1, true) },
+            { match: match(2), outreach: null },
+          ],
+        }}
+        onOpenCompany={() => undefined}
+      />,
+    );
+
+    expect(html).toContain('100%');
+    expect(html).toContain('contacted among available outreach profiles');
+    expect(html).toContain('1 of 2 linked companies unavailable');
+    expect(html).toContain('Outreach and company profile unavailable');
+    expect(html).not.toContain('Unknown — firm is not mapped to CRM');
   });
 });

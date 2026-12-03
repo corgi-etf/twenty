@@ -104,16 +104,23 @@ export const loadTargetIntelligence = async (
     offset += COMPANY_BATCH_SIZE
   ) {
     const batch = linkedCompanyIds.slice(offset, offset + COMPANY_BATCH_SIZE);
-    for (const summary of await dependencies.queryCompanySummaries(batch)) {
-      if (!batch.includes(summary.companyId)) {
+    try {
+      const summaries = await dependencies.queryCompanySummaries(batch);
+      if (summaries.some((summary) => !batch.includes(summary.companyId))) {
         throw new Error('Company summary returned an unrequested company');
       }
-      outreachByCompanyId.set(summary.companyId, summary);
-    }
-    if (batch.some((companyId) => !outreachByCompanyId.has(companyId))) {
-      throw new Error('Company summary omitted a linked company');
+      for (const summary of summaries) {
+        outreachByCompanyId.set(summary.companyId, summary);
+      }
+    } catch {
+      // Outreach enriches canonical holder data. A missing or temporarily
+      // unavailable CRM app must not hide 13F matches.
     }
   }
+
+  const outreachProfiledCompanyCount = linkedCompanyIds.filter((companyId) =>
+    outreachByCompanyId.has(companyId),
+  ).length;
 
   return {
     targetTicker,
@@ -122,6 +129,9 @@ export const loadTargetIntelligence = async (
     contactedLinkedCount: linkedCompanyIds.filter(
       (companyId) => outreachByCompanyId.get(companyId)?.contacted,
     ).length,
+    outreachProfiledCompanyCount,
+    outreachUnavailableCompanyCount:
+      linkedCompanyIds.length - outreachProfiledCompanyCount,
     unmappedFirmCount: matches.filter((match) => !match.crmCompanyId).length,
     matches: matches.map((match) => ({
       match,

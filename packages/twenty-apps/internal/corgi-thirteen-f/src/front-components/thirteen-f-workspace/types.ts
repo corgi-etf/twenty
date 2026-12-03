@@ -163,6 +163,8 @@ export type TargetIntelligence = {
   totalCount: number;
   linkedCompanyCount: number;
   contactedLinkedCount: number;
+  outreachProfiledCompanyCount: number;
+  outreachUnavailableCompanyCount: number;
   unmappedFirmCount: number;
   matches: Array<{
     match: TargetFirmMatch;

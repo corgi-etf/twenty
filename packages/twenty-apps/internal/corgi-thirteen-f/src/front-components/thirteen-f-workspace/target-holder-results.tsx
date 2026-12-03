@@ -66,8 +66,15 @@ const formatRate = (numerator: number, denominator: number) =>
         (numerator / denominator) * 100,
       )}%`;
 
-const companySize = (outreach: CompanyOutreachSummary | null) => {
-  if (!outreach) return 'Not linked to CRM';
+const companySize = (
+  outreach: CompanyOutreachSummary | null,
+  linkedToCrm: boolean,
+) => {
+  if (!outreach) {
+    return linkedToCrm
+      ? 'Outreach and company profile unavailable'
+      : 'Not linked to CRM';
+  }
   return [
     outreach.profile.firmType ?? 'Firm type unavailable',
     `AUM ${outreach.profile.assetsUnderManagement ?? '—'}`,
@@ -96,6 +103,145 @@ const comparables = (match: TargetFirmMatch) =>
     .map((asset) => asset.ticker ?? asset.issuerName ?? 'Unknown asset')
     .join(', ');
 
+const parseMetric = (value: string | number | null | undefined) => {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && value >= 0 ? value : null;
+  }
+  if (typeof value !== 'string') return null;
+  const match = /^\$?([0-9]+(?:\.[0-9]+)?)\s*([KMBT])?$/i.exec(
+    value.trim().replace(/,/g, ''),
+  );
+  if (!match) return null;
+  const multipliers: Record<string, number> = {
+    K: 1_000,
+    M: 1_000_000,
+    B: 1_000_000_000,
+    T: 1_000_000_000_000,
+  };
+  const parsed = Number(match[1]) * (multipliers[match[2]?.toUpperCase() ?? ''] ?? 1);
+  return Number.isFinite(parsed) ? parsed : null;
+};
+
+const summarize = (values: Array<number | null>) => {
+  const known = values
+    .filter((value): value is number => value !== null)
+    .sort((left, right) => left - right);
+  if (known.length === 0) return { count: 0, average: null, median: null };
+  const middle = Math.floor(known.length / 2);
+  const median =
+    known.length % 2 === 0
+      ? (known[middle - 1]! + known[middle]!) / 2
+      : known[middle]!;
+  return {
+    count: known.length,
+    average: known.reduce((total, value) => total + value, 0) / known.length,
+    median,
+  };
+};
+
+const formatAggregateNumber = (value: number | null) =>
+  value === null
+    ? 'Not available'
+    : new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(value);
+
+const formatCompactMoney = (value: number | null) =>
+  value === null
+    ? 'Not available'
+    : new Intl.NumberFormat('en-US', {
+        style: 'currency',
+        currency: 'USD',
+        notation: 'compact',
+        maximumFractionDigits: 1,
+      }).format(value);
+
+const TargetHolderAggregateSummary = ({
+  intelligence,
+}: {
+  intelligence: TargetIntelligence;
+}) => {
+  const total = intelligence.totalCount;
+  const comparableExposure = summarize(
+    intelligence.matches.map(({ match }) =>
+      parseMetric(match.comparableExposurePercent),
+    ),
+  );
+  const portfolioValue = summarize(
+    intelligence.matches.map(({ match }) =>
+      parseMetric(match.totalReportedValue),
+    ),
+  );
+  const positions = summarize(
+    intelligence.matches.map(({ match }) => parseMetric(match.positionCount)),
+  );
+  const profiles = intelligence.matches.flatMap(({ outreach }) =>
+    outreach ? [outreach.profile] : [],
+  );
+  const aum = summarize(
+    profiles.map((profile) => parseMetric(profile.assetsUnderManagement)),
+  );
+  const employees = summarize(
+    profiles.map((profile) => parseMetric(profile.employees)),
+  );
+  const accounts = summarize(
+    profiles.map((profile) => parseMetric(profile.totalAccounts)),
+  );
+  const representatives = summarize(
+    profiles.map((profile) =>
+      parseMetric(profile.investmentAdviserRepresentatives),
+    ),
+  );
+
+  return (
+    <>
+      <div style={STYLES.metric}>
+        <strong>Comparable exposure (not a similarity score)</strong>
+        <div style={STYLES.metricValue}>
+          {comparableExposure.average === null
+            ? 'Not available'
+            : `${formatAggregateNumber(comparableExposure.average)}% average`}
+        </div>
+        <div style={STYLES.muted}>
+          {comparableExposure.median === null
+            ? 'Median unavailable'
+            : `${formatAggregateNumber(comparableExposure.median)}% median`}{' '}
+          · {formatCount(comparableExposure.count)} of {formatCount(total)}
+          {' '}matching firms have known exposure
+        </div>
+      </div>
+      <div style={STYLES.metric}>
+        <strong>Portfolio scale</strong>
+        <div style={STYLES.metricValue}>
+          Median portfolio {formatCompactMoney(portfolioValue.median)}
+        </div>
+        <div style={STYLES.muted}>
+          Median positions {formatAggregateNumber(positions.median)} ·{' '}
+          {formatCount(portfolioValue.count)} of {formatCount(total)} known
+          {' '}portfolio values · {formatCount(positions.count)} of{' '}
+          {formatCount(total)} known position counts
+        </div>
+      </div>
+      <div style={STYLES.metric}>
+        <strong>CRM firm size</strong>
+        <div style={STYLES.metricValue}>
+          Median AUM {formatCompactMoney(aum.median)}
+        </div>
+        <div style={STYLES.muted}>
+          Median employees {formatAggregateNumber(employees.median)} · median
+          {' '}accounts {formatAggregateNumber(accounts.median)} · median IARs{' '}
+          {formatAggregateNumber(representatives.median)}
+        </div>
+        <div style={STYLES.muted}>
+          {formatCount(intelligence.outreachProfiledCompanyCount)} of{' '}
+          {formatCount(total)} matching firms have CRM size profiles · AUM{' '}
+          {formatCount(aum.count)} · employees {formatCount(employees.count)} ·
+          {' '}accounts {formatCount(accounts.count)} · IARs{' '}
+          {formatCount(representatives.count)}
+        </div>
+      </div>
+    </>
+  );
+};
+
 export const TargetHolderResults = ({
   intelligence,
   onOpenCompany,
@@ -117,12 +263,18 @@ export const TargetHolderResults = ({
         <div style={STYLES.metricValue}>
           {formatRate(
             intelligence.contactedLinkedCount,
-            intelligence.linkedCompanyCount,
+            intelligence.outreachProfiledCompanyCount,
           )}
         </div>
         <div style={STYLES.muted}>
-          contacted linked companies · {formatCount(intelligence.contactedLinkedCount)} of{' '}
-          {formatCount(intelligence.linkedCompanyCount)}
+          contacted among available outreach profiles ·{' '}
+          {formatCount(intelligence.contactedLinkedCount)} of{' '}
+          {formatCount(intelligence.outreachProfiledCompanyCount)}
+        </div>
+        <div style={STYLES.muted}>
+          {intelligence.outreachUnavailableCompanyCount > 0
+            ? `${formatCount(intelligence.outreachUnavailableCompanyCount)} of ${formatCount(intelligence.linkedCompanyCount)} linked companies unavailable`
+            : `Outreach available for all ${formatCount(intelligence.linkedCompanyCount)} linked companies`}
         </div>
       </div>
       <div style={STYLES.metric}>
@@ -138,6 +290,7 @@ export const TargetHolderResults = ({
           {formatCount(intelligence.totalCount)}
         </div>
       </div>
+      <TargetHolderAggregateSummary intelligence={intelligence} />
       <div style={STYLES.metric}>
         <div style={STYLES.metricValue}>
           {formatCount(intelligence.unmappedFirmCount)}
@@ -196,11 +349,11 @@ export const TargetHolderResults = ({
                 </div>
               </td>
               <td style={STYLES.td}>
-                {Array.isArray(companySize(outreach))
-                  ? (companySize(outreach) as string[]).map((value) => (
+                {Array.isArray(companySize(outreach, Boolean(match.crmCompanyId)))
+                  ? (companySize(outreach, Boolean(match.crmCompanyId)) as string[]).map((value) => (
                       <div key={value}>{value}</div>
                     ))
-                  : companySize(outreach)}
+                  : companySize(outreach, Boolean(match.crmCompanyId))}
               </td>
               <td style={STYLES.td}>
                 {outreach ? (
@@ -217,8 +370,14 @@ export const TargetHolderResults = ({
                     </div>
                     <div style={STYLES.muted}>{methods(outreach)}</div>
                   </>
+                ) : match.crmCompanyId ? (
+                  <span style={STYLES.muted}>
+                    Outreach and company profile unavailable
+                  </span>
                 ) : (
-                  <span style={STYLES.muted}>Unknown — firm is not mapped to CRM</span>
+                  <span style={STYLES.muted}>
+                    Unknown — firm is not mapped to CRM
+                  </span>
                 )}
               </td>
             </tr>
