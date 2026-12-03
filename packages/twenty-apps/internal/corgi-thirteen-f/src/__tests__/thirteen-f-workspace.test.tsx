@@ -148,9 +148,18 @@ describe('13F workspace journeys', () => {
     expect(workspaceSource).toContain('targetTickerFrom(trimmed)');
     expect(workspaceSource).toContain('loadTargetIntelligence');
     expect(workspaceSource).toMatch(
-      /intelligence\.totalCount > 0[\s\S]*kind: 'target'[\s\S]*action: 'search'/,
+      /intelligence && intelligence\.totalCount > 0[\s\S]*kind: 'target'[\s\S]*action: 'search'/,
     );
     expect(workspaceSource).toContain('if (active) setDirectoryState');
+  });
+
+  it('falls back to normal search when target intelligence is unavailable', () => {
+    expect(workspaceSource).toMatch(
+      /loadTargetIntelligence\([\s\S]*?targetTicker,[\s\S]*?\)\.catch\(\(\) => null\)/,
+    );
+    expect(workspaceSource).toMatch(
+      /intelligence && intelligence\.totalCount > 0[\s\S]*action: 'search'/,
+    );
   });
 
   it('invalidates an in-flight load-more request before switching workspace scope', () => {
@@ -203,9 +212,7 @@ describe('13F workspace journeys', () => {
       { asOfDate: '2026-09-30', dateBasis: 'SEC_REPORT_PERIOD' },
       { asOfDate: '2026-06-30', dateBasis: 'SEC_REPORT_PERIOD' },
     ]);
-    expect(periodOptionValue(periods[0])).toBe(
-      '2026-09-30:SEC_REPORT_PERIOD',
-    );
+    expect(periodOptionValue(periods[0])).toBe('2026-09-30:SEC_REPORT_PERIOD');
   });
 
   it('renders and resolves all 44 SEC periods without truncating the catalog', () => {
@@ -226,8 +233,8 @@ describe('13F workspace journeys', () => {
       />,
     );
 
-    expect((html.match(/<option/g) ?? [])).toHaveLength(44);
-    expect((html.match(/<optgroup/g) ?? [])).toHaveLength(11);
+    expect(html.match(/<option/g) ?? []).toHaveLength(44);
+    expect(html.match(/<optgroup/g) ?? []).toHaveLength(11);
     expect(html).toContain('<optgroup label="2026">');
     expect(html).toContain('<optgroup label="2016">');
 
@@ -426,7 +433,9 @@ describe('13F workspace journeys', () => {
     expect(html).toContain('Highest value');
     expect(html).toContain('Most shares');
     expect(html).toContain('Ticker A–Z');
-    expect(html).toContain('Composed from the applicable SEC filing accessions');
+    expect(html).toContain(
+      'Composed from the applicable SEC filing accessions',
+    );
     expect(html).toContain('NVIDIA Corporation');
     expect(html).toContain('67066G104');
     expect(html).toContain('12.5%');
@@ -581,7 +590,9 @@ describe('13F workspace journeys', () => {
     expect(nullTotalHtml).not.toContain('Filed Not available');
     expect(nullTotalHtml).not.toContain('Form not available');
     expect(nullTotalHtml).toContain('0 positions');
-    expect(nullTotalHtml).toMatch(/<div[^>]*>—<\/div><div[^>]*>0 positions<\/div>/);
+    expect(nullTotalHtml).toMatch(
+      /<div[^>]*>—<\/div><div[^>]*>0 positions<\/div>/,
+    );
   });
 
   it('separates composed base plus add-new totals from accession history', () => {
@@ -776,9 +787,9 @@ describe('13F workspace journeys', () => {
       firmId: 'firm-1',
       securityId: undefined,
     });
-    expect(parseWorkspaceQuery('?dateBasis=WORKBOOK_AS_OF_DATE').dateBasis).toBe(
-      undefined,
-    );
+    expect(
+      parseWorkspaceQuery('?dateBasis=WORKBOOK_AS_OF_DATE').dateBasis,
+    ).toBe(undefined);
   });
 
   it('does not require the History API in the FrontComponent runtime', () => {

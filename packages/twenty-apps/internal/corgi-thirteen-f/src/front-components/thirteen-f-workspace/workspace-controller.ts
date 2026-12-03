@@ -81,10 +81,7 @@ const securityFromHolding = (holding: Holding): SecuritySummary => ({
   cusip: holding.cusip,
 });
 
-const directoryRequestKey = (
-  query: string,
-  period: PeriodOption | undefined,
-) =>
+const directoryRequestKey = (query: string, period: PeriodOption | undefined) =>
   `${query.trim()}:${period?.asOfDate ?? ''}:${period?.dateBasis ?? SEC_REPORT_PERIOD}`;
 
 const securityHoldingsRequestKey = (
@@ -102,18 +99,17 @@ export const useThirteenFWorkspaceController = () => {
   >(INITIAL_PERIOD);
   const asOfDate = selectedPeriod?.asOfDate;
   const dateBasis = selectedPeriod?.dateBasis ?? SEC_REPORT_PERIOD;
-  const [periodCatalogState, setPeriodCatalogState] = useState<
-    RequestState<ReturnType<typeof readPeriodCatalog>>
-  >(loadingRequest());
-  const [directoryState, setDirectoryState] = useState<
-    RequestState<DirectoryResult>
-  >(loadingRequest());
+  const [periodCatalogState, setPeriodCatalogState] =
+    useState<RequestState<ReturnType<typeof readPeriodCatalog>>>(
+      loadingRequest(),
+    );
+  const [directoryState, setDirectoryState] =
+    useState<RequestState<DirectoryResult>>(loadingRequest());
   const [selectedFirmId, setSelectedFirmId] = useState<string | undefined>(
     INITIAL_QUERY.firmId,
   );
-  const [firmState, setFirmState] = useState<RequestState<FirmDetail>>(
-    idleRequest(),
-  );
+  const [firmState, setFirmState] =
+    useState<RequestState<FirmDetail>>(idleRequest());
   const [selectedSecurity, setSelectedSecurity] =
     useState<SecuritySummary | null>(
       !INITIAL_QUERY.firmId && INITIAL_QUERY.securityId
@@ -125,12 +121,10 @@ export const useThirteenFWorkspaceController = () => {
           }
         : null,
     );
-  const [firmHoldingsState, setFirmHoldingsState] = useState<
-    RequestState<FirmHoldingsResult>
-  >(idleRequest());
-  const [securityHoldingsState, setSecurityHoldingsState] = useState<
-    RequestState<SecurityHoldingsResult>
-  >(idleRequest());
+  const [firmHoldingsState, setFirmHoldingsState] =
+    useState<RequestState<FirmHoldingsResult>>(idleRequest());
+  const [securityHoldingsState, setSecurityHoldingsState] =
+    useState<RequestState<SecurityHoldingsResult>>(idleRequest());
   const [holdingsOrder, setHoldingsOrder] =
     useState<HoldingsOrder>('value_desc');
   const [loadingMore, setLoadingMore] = useState(false);
@@ -226,8 +220,10 @@ export const useThirteenFWorkspaceController = () => {
         if (trimmed) {
           const targetTicker = targetTickerFrom(trimmed);
           if (targetTicker) {
-            const intelligence = await loadTargetIntelligence(targetTicker);
-            if (intelligence.totalCount > 0) {
+            const intelligence = await loadTargetIntelligence(
+              targetTicker,
+            ).catch(() => null);
+            if (intelligence && intelligence.totalCount > 0) {
               return { kind: 'target', requestKey, intelligence };
             }
           }
@@ -240,11 +236,11 @@ export const useThirteenFWorkspaceController = () => {
           return { kind: 'search', requestKey, results };
         }
         const page = await callThirteenFRoute<PageEnvelope<FirmSummary>>({
-            action: 'firms',
-            asOfDate,
-            dateBasis,
-            limit: 100,
-          });
+          action: 'firms',
+          asOfDate,
+          dateBasis,
+          limit: 100,
+        });
         return { kind: 'firms', requestKey, page };
       })();
       request
