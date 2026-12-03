@@ -4,6 +4,7 @@ import type {
   TargetIntelligence,
   TargetMappingRelationship,
 } from 'src/front-components/thirteen-f-workspace/types';
+import { parseIsoTimestamp } from 'src/front-components/thirteen-f-workspace/iso-timestamp';
 
 export type OutreachStatus = 'contacted' | 'uncontacted' | 'unknown';
 export type CrmMappingFilter = 'all' | 'mapped' | 'unmapped';
@@ -56,6 +57,19 @@ export type TargetMatchFilterOptions = {
   relationships: TargetMappingRelationship[];
   contactMethods: ContactMethod[];
 };
+
+export type TargetMatchFilterErrors = Partial<
+  Record<
+    | 'peerExposure'
+    | 'mappedExposure'
+    | 'portfolioValue'
+    | 'aum'
+    | 'positions'
+    | 'totalContacts'
+    | 'lastContacted',
+    string
+  >
+>;
 
 export type CompanyFundFilters = {
   targetTickers: string[];
@@ -191,19 +205,6 @@ const parseDateOnly = (value: string): number | null => {
   return new Date(parsed).toISOString().slice(0, 10) === value ? parsed : null;
 };
 
-const parseTimestamp = (value: string | null | undefined): number | null => {
-  if (typeof value !== 'string' || !value.trim()) return null;
-  const normalized = value.trim();
-  if (
-    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(normalized) ||
-    parseDateOnly(normalized.slice(0, 10)) === null
-  ) {
-    return null;
-  }
-  const parsed = Date.parse(normalized);
-  return Number.isFinite(parsed) ? parsed : null;
-};
-
 export const peerExposurePercent = (
   match: Pick<FirmTargetSummary, 'comparableAssets'>,
 ): number | null => {
@@ -252,6 +253,75 @@ const compileDateRange = (filters: TargetMatchFilters): Range => {
   };
 };
 
+const rangeError = (
+  minValue: string,
+  maxValue: string,
+  parser: (value: string) => number | null,
+  invalidMessage: string,
+): string | null => {
+  const min = minValue.trim() ? parser(minValue) : null;
+  const max = maxValue.trim() ? parser(maxValue) : null;
+  if (
+    (minValue.trim().length > 0 && min === null) ||
+    (maxValue.trim().length > 0 && max === null)
+  ) {
+    return invalidMessage;
+  }
+  if (min !== null && max !== null && min > max) {
+    return 'Minimum must not exceed maximum.';
+  }
+  return null;
+};
+
+export const validateTargetMatchFilters = (
+  filters: TargetMatchFilters,
+): TargetMatchFilterErrors => {
+  const errors: TargetMatchFilterErrors = {};
+  const numericRanges = [
+    ['peerExposure', filters.peerExposureMin, filters.peerExposureMax],
+    ['mappedExposure', filters.mappedExposureMin, filters.mappedExposureMax],
+    ['portfolioValue', filters.portfolioValueMin, filters.portfolioValueMax],
+    ['aum', filters.aumMin, filters.aumMax],
+  ] as const;
+  for (const [key, min, max] of numericRanges) {
+    const error = rangeError(
+      min,
+      max,
+      parseMetricNumber,
+      'Enter a valid non-negative number.',
+    );
+    if (error) errors[key] = error;
+  }
+  for (const [key, min, max] of [
+    ['positions', filters.positionsMin, filters.positionsMax],
+    ['totalContacts', filters.totalContactsMin, filters.totalContactsMax],
+  ] as const) {
+    const error = rangeError(
+      min,
+      max,
+      parseInteger,
+      'Enter a valid non-negative whole number.',
+    );
+    if (error) errors[key] = error;
+  }
+
+  const from = filters.lastContactedFrom.trim()
+    ? parseDateOnly(filters.lastContactedFrom.trim())
+    : null;
+  const to = filters.lastContactedTo.trim()
+    ? parseDateOnly(filters.lastContactedTo.trim())
+    : null;
+  if (
+    (filters.lastContactedFrom.trim().length > 0 && from === null) ||
+    (filters.lastContactedTo.trim().length > 0 && to === null)
+  ) {
+    errors.lastContacted = 'Enter a valid calendar date.';
+  } else if (from !== null && to !== null && from > to) {
+    errors.lastContacted = 'From date must not be after to date.';
+  }
+  return errors;
+};
+
 const matchesFilters = (
   row: MatchRow,
   filters: TargetMatchFilters,
@@ -279,19 +349,17 @@ const matchesFilters = (
     filters.mappedTickers.map((ticker) => ticker.trim().toUpperCase()),
   );
   if (
-    selectedTickers.size > 0 &&
+    (selectedTickers.size > 0 || filters.relationships.length > 0) &&
     !row.match.comparableAssets.some((asset) => {
       const ticker = normalizedTicker(asset.ticker);
-      return ticker ? selectedTickers.has(ticker) : false;
+      const tickerMatches =
+        selectedTickers.size === 0 ||
+        (ticker ? selectedTickers.has(ticker) : false);
+      const relationshipMatches =
+        filters.relationships.length === 0 ||
+        filters.relationships.includes(asset.mappingRelationship);
+      return tickerMatches && relationshipMatches;
     })
-  ) {
-    return false;
-  }
-  if (
-    filters.relationships.length > 0 &&
-    !row.match.comparableAssets.some((asset) =>
-      filters.relationships.includes(asset.mappingRelationship),
-    )
   ) {
     return false;
   }
@@ -318,7 +386,10 @@ const matchesFilters = (
     ) &&
     inRange(parseInteger(row.match.positionCount), ranges.positions) &&
     inRange(parseInteger(row.outreach?.totalCount), ranges.totalContacts) &&
-    inRange(parseTimestamp(row.outreach?.lastContactedAt), ranges.lastContacted)
+    inRange(
+      parseIsoTimestamp(row.outreach?.lastContactedAt),
+      ranges.lastContacted,
+    )
   );
 };
 
@@ -336,7 +407,7 @@ const sortValue = (
     case 'aum':
       return parseMetricNumber(row.outreach?.profile.assetsUnderManagement);
     case 'contact_recency':
-      return parseTimestamp(row.outreach?.lastContactedAt);
+      return parseIsoTimestamp(row.outreach?.lastContactedAt);
     case 'total_contacts':
       return parseInteger(row.outreach?.totalCount);
     case 'distinct_mapped_assets':

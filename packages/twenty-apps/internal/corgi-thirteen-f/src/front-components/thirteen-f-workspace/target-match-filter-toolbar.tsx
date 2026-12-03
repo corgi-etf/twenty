@@ -1,14 +1,15 @@
 import type { ChangeEvent, ReactNode } from 'react';
 
-import type {
-  ContactMethod,
-  CrmMappingFilter,
-  OutreachStatus,
-  SortDirection,
-  TargetMatchFilterOptions,
-  TargetMatchFilters,
-  TargetMatchSort,
-  TargetMatchSortField,
+import {
+  validateTargetMatchFilters,
+  type ContactMethod,
+  type CrmMappingFilter,
+  type OutreachStatus,
+  type SortDirection,
+  type TargetMatchFilterOptions,
+  type TargetMatchFilters,
+  type TargetMatchSort,
+  type TargetMatchSortField,
 } from 'src/front-components/thirteen-f-workspace/target-match-filter-sort';
 import type { TargetMappingRelationship } from 'src/front-components/thirteen-f-workspace/types';
 
@@ -124,6 +125,13 @@ const STYLES = {
     fontSize: 12,
     fontWeight: 650,
   },
+  error: {
+    gridColumn: '1 / -1',
+    color: '#B42318',
+    fontSize: 11,
+    fontWeight: 600,
+    lineHeight: 1.4,
+  },
 } as const;
 
 const selectedValues = (event: ChangeEvent<HTMLSelectElement>) =>
@@ -143,6 +151,8 @@ const RangeFields = ({
   minimumValue,
   maximumValue,
   inputMode,
+  error,
+  errorId,
   onMinimumChange,
   onMaximumChange,
 }: {
@@ -152,6 +162,8 @@ const RangeFields = ({
   minimumValue: string;
   maximumValue: string;
   inputMode: 'decimal' | 'numeric';
+  error?: string;
+  errorId: string;
   onMinimumChange(value: string): void;
   onMaximumChange(value: string): void;
 }) => (
@@ -162,6 +174,8 @@ const RangeFields = ({
         type="text"
         inputMode={inputMode}
         aria-label={minimumLabel}
+        aria-invalid={Boolean(error)}
+        aria-describedby={error ? errorId : undefined}
         value={minimumValue}
         onChange={(event) => onMinimumChange(event.target.value)}
         style={STYLES.input}
@@ -172,11 +186,18 @@ const RangeFields = ({
         type="text"
         inputMode={inputMode}
         aria-label={maximumLabel}
+        aria-invalid={Boolean(error)}
+        aria-describedby={error ? errorId : undefined}
         value={maximumValue}
         onChange={(event) => onMaximumChange(event.target.value)}
         style={STYLES.input}
       />
     </Field>
+    {error ? (
+      <div id={errorId} style={STYLES.error} role="alert" aria-live="assertive">
+        {error}
+      </div>
+    ) : null}
   </fieldset>
 );
 
@@ -204,6 +225,7 @@ export const TargetMatchFilterToolbar = ({
     value: TargetMatchFilters[Key],
   ) => onFiltersChange({ ...filters, [key]: value });
   const direction: SortDirection = sort.direction === 'desc' ? 'asc' : 'desc';
+  const errors = validateTargetMatchFilters(filters);
 
   return (
     <section style={STYLES.toolbar} aria-label="Filter and sort matching firms">
@@ -329,6 +351,8 @@ export const TargetMatchFilterToolbar = ({
           minimumValue={filters.peerExposureMin}
           maximumValue={filters.peerExposureMax}
           inputMode="decimal"
+          error={errors.peerExposure}
+          errorId="target-match-error-peer-exposure"
           onMinimumChange={(value) => updateFilters('peerExposureMin', value)}
           onMaximumChange={(value) => updateFilters('peerExposureMax', value)}
         />
@@ -339,6 +363,8 @@ export const TargetMatchFilterToolbar = ({
           minimumValue={filters.mappedExposureMin}
           maximumValue={filters.mappedExposureMax}
           inputMode="decimal"
+          error={errors.mappedExposure}
+          errorId="target-match-error-mapped-exposure"
           onMinimumChange={(value) => updateFilters('mappedExposureMin', value)}
           onMaximumChange={(value) => updateFilters('mappedExposureMax', value)}
         />
@@ -349,6 +375,8 @@ export const TargetMatchFilterToolbar = ({
           minimumValue={filters.portfolioValueMin}
           maximumValue={filters.portfolioValueMax}
           inputMode="decimal"
+          error={errors.portfolioValue}
+          errorId="target-match-error-portfolio-value"
           onMinimumChange={(value) => updateFilters('portfolioValueMin', value)}
           onMaximumChange={(value) => updateFilters('portfolioValueMax', value)}
         />
@@ -359,6 +387,8 @@ export const TargetMatchFilterToolbar = ({
           minimumValue={filters.aumMin}
           maximumValue={filters.aumMax}
           inputMode="decimal"
+          error={errors.aum}
+          errorId="target-match-error-aum"
           onMinimumChange={(value) => updateFilters('aumMin', value)}
           onMaximumChange={(value) => updateFilters('aumMax', value)}
         />
@@ -369,6 +399,8 @@ export const TargetMatchFilterToolbar = ({
           minimumValue={filters.positionsMin}
           maximumValue={filters.positionsMax}
           inputMode="numeric"
+          error={errors.positions}
+          errorId="target-match-error-positions"
           onMinimumChange={(value) => updateFilters('positionsMin', value)}
           onMaximumChange={(value) => updateFilters('positionsMax', value)}
         />
@@ -379,6 +411,8 @@ export const TargetMatchFilterToolbar = ({
           minimumValue={filters.totalContactsMin}
           maximumValue={filters.totalContactsMax}
           inputMode="numeric"
+          error={errors.totalContacts}
+          errorId="target-match-error-total-contacts"
           onMinimumChange={(value) => updateFilters('totalContactsMin', value)}
           onMaximumChange={(value) => updateFilters('totalContactsMax', value)}
         />
@@ -389,6 +423,12 @@ export const TargetMatchFilterToolbar = ({
           <input
             type="date"
             aria-label="Last contacted from"
+            aria-invalid={Boolean(errors.lastContacted)}
+            aria-describedby={
+              errors.lastContacted
+                ? 'target-match-error-last-contacted'
+                : undefined
+            }
             value={filters.lastContactedFrom}
             onChange={(event) =>
               updateFilters('lastContactedFrom', event.target.value)
@@ -400,6 +440,12 @@ export const TargetMatchFilterToolbar = ({
           <input
             type="date"
             aria-label="Last contacted to"
+            aria-invalid={Boolean(errors.lastContacted)}
+            aria-describedby={
+              errors.lastContacted
+                ? 'target-match-error-last-contacted'
+                : undefined
+            }
             value={filters.lastContactedTo}
             onChange={(event) =>
               updateFilters('lastContactedTo', event.target.value)
@@ -436,6 +482,16 @@ export const TargetMatchFilterToolbar = ({
             {sort.direction === 'desc' ? 'Descending' : 'Ascending'}
           </button>
         </div>
+        {errors.lastContacted ? (
+          <div
+            id="target-match-error-last-contacted"
+            style={STYLES.error}
+            role="alert"
+            aria-live="assertive"
+          >
+            {errors.lastContacted}
+          </div>
+        ) : null}
       </div>
       <div style={STYLES.muted}>
         Use Command or Control while selecting to choose multiple values. AUM

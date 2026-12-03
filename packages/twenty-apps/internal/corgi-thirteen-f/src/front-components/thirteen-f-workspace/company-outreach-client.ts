@@ -1,4 +1,5 @@
 import type { CompanyOutreachSummary } from 'src/front-components/thirteen-f-workspace/types';
+import { isNullableIsoTimestamp } from 'src/front-components/thirteen-f-workspace/iso-timestamp';
 
 type ClientDependencies = {
   apiUrl: string;
@@ -18,10 +19,6 @@ const isNullableString = (value: unknown): value is string | null =>
 
 const isNonNegativeInteger = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
-
-const isNullableDate = (value: unknown): value is string | null =>
-  value === null ||
-  (typeof value === 'string' && Number.isFinite(Date.parse(value)));
 
 const isCompanyOutreachProfile = (value: unknown) =>
   isRecord(value) &&
@@ -48,7 +45,7 @@ const isCompanyOutreachSummary = (
   UUID_PATTERN.test(value.companyId) &&
   isCompanyOutreachProfile(value.profile) &&
   typeof value.contacted === 'boolean' &&
-  isNullableDate(value.lastContactedAt) &&
+  isNullableIsoTimestamp(value.lastContactedAt) &&
   isNonNegativeInteger(value.totalCount) &&
   isNonNegativeInteger(value.internalCount) &&
   isNonNegativeInteger(value.externalCount) &&

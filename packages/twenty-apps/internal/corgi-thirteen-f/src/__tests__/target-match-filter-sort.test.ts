@@ -227,6 +227,16 @@ describe('target match filter and sort', () => {
       ),
     ).toEqual(['Mapped']);
     expect(
+      filterAndSortTargetMatches(
+        rows,
+        filters({
+          mappedTickers: ['KWH'],
+          relationships: ['PEER_FUND'],
+        }),
+        DEFAULT_TARGET_MATCH_SORT,
+      ),
+    ).toEqual([]);
+    expect(
       names(
         filterAndSortTargetMatches(
           rows,
@@ -415,6 +425,26 @@ describe('target match filter and sort', () => {
       ),
     ).toEqual(['December']);
     expect(
+      names(
+        filterAndSortTargetMatches(
+          [
+            row(
+              'Offset timestamp',
+              {},
+              outreach('company-offset', {
+                lastContactedAt: '2026-12-02T23:30:00-05:00',
+              }),
+            ),
+          ],
+          filters({
+            lastContactedFrom: '2026-12-03',
+            lastContactedTo: '2026-12-03',
+          }),
+          DEFAULT_TARGET_MATCH_SORT,
+        ),
+      ),
+    ).toEqual(['Offset timestamp']);
+    expect(
       filterAndSortTargetMatches(
         [november],
         filters({ lastContactedFrom: '2026-02-30' }),
@@ -531,6 +561,40 @@ describe('target match filter and sort', () => {
       }
     },
   );
+
+  it('sorts contact recency by the instant represented by Z or an offset', () => {
+    const newerOffset = row(
+      'Newer offset',
+      {},
+      outreach('company-newer-offset', {
+        lastContactedAt: '2026-12-02T23:30:00-05:00',
+      }),
+    );
+    const olderZulu = row(
+      'Older Zulu',
+      {},
+      outreach('company-older-zulu', {
+        lastContactedAt: '2026-12-03T03:00:00.000Z',
+      }),
+    );
+    const impossible = row(
+      'Impossible',
+      {},
+      outreach('company-impossible', {
+        lastContactedAt: '2026-02-30T12:00:00+05:00',
+      }),
+    );
+
+    expect(
+      names(
+        filterAndSortTargetMatches(
+          [olderZulu, impossible, newerOffset],
+          DEFAULT_TARGET_MATCH_FILTERS,
+          { field: 'contact_recency', direction: 'desc' },
+        ),
+      ),
+    ).toEqual(['Newer offset', 'Older Zulu', 'Impossible']);
+  });
 
   it('derives sorted unique options from the full result set', () => {
     const rows = [

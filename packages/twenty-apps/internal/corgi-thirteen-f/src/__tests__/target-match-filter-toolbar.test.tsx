@@ -63,4 +63,42 @@ describe('target match filter toolbar', () => {
     expect(html).toContain('Email');
     expect(html).toContain('Meeting');
   });
+
+  it('announces invalid and reversed ranges and describes their inputs', () => {
+    const html = renderToStaticMarkup(
+      <TargetMatchFilterToolbar
+        filters={{
+          ...DEFAULT_TARGET_MATCH_FILTERS,
+          peerExposureMin: 'bad',
+          positionsMin: '10',
+          positionsMax: '5',
+          lastContactedFrom: '2026-12-03',
+          lastContactedTo: '2026-12-01',
+        }}
+        sort={DEFAULT_TARGET_MATCH_SORT}
+        options={{ mappedTickers: [], relationships: [], contactMethods: [] }}
+        filteredCount={0}
+        totalCount={254}
+        onFiltersChange={() => undefined}
+        onSortChange={() => undefined}
+        onReset={() => undefined}
+      />,
+    );
+
+    expect(html).toContain('aria-invalid="true"');
+    expect(html).toContain(
+      'aria-describedby="target-match-error-peer-exposure"',
+    );
+    expect(html).toContain('aria-describedby="target-match-error-positions"');
+    expect(html).toContain(
+      'aria-describedby="target-match-error-last-contacted"',
+    );
+    expect(html).toContain('id="target-match-error-peer-exposure"');
+    expect(html).toContain('id="target-match-error-positions"');
+    expect(html).toContain('id="target-match-error-last-contacted"');
+    expect(html).toContain('role="alert"');
+    expect(html).toContain('Enter a valid non-negative number.');
+    expect(html).toContain('Minimum must not exceed maximum.');
+    expect(html).toContain('From date must not be after to date.');
+  });
 });
