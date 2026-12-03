@@ -1,6 +1,6 @@
 # Corgi 13F
 
-Current private release: **0.6.0**.
+Current private release: **0.7.0**.
 
 This private Twenty app provides one native **13F** workspace for reviewing
 firms and their holdings. Users can search by firm, ticker, issuer, CUSIP, or
@@ -12,6 +12,16 @@ reference assets, portfolio constituents, and the target fund itself remain
 separate relationship groups, with source, confidence, rank, weight, rationale,
 and mapped portfolio exposure shown where available. A ticker with no target
 matches still falls through to the ordinary firm/security search.
+
+Comparable-firm results default to peer-fund exposure descending rather than
+filing date. The table can be filtered by outreach status, CRM mapping, mapped
+ticker, relationship, contact method, peer or mapped exposure, portfolio value,
+AUM, position count, total contacts, and last-contacted date. Every supported
+metric can be sorted in either direction, filtered counts stay separate from
+the full-result peer-fund contacted summary, and invalid range input fails
+closed. Company record pages provide a compact ticker/relationship filter and
+exposure-aware sort for relevant Corgi funds. All filtering and sorting uses the
+already loaded result set; it does not issue a request per row.
 
 The website 13F bounded context owns the canonical filing and holding records.
 The CRM stores no copies of that dataset and exposes no document or download

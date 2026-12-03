@@ -8,6 +8,7 @@ import { buildSchema, parse, validate } from 'graphql';
 
 import {
   INTELLIGENCE_VERSION,
+  PROVENANCE_VERSION,
   SEARCH_HOTFIX_VERSION,
   VERSION as DEPLOYMENT_VERSION,
   classifyDeploymentState,
@@ -54,6 +55,38 @@ const targetIntelligenceTests = readFileSync(
     repositoryRoot,
     'packages/twenty-apps/internal/corgi-thirteen-f/src/__tests__/target-intelligence.test.tsx',
   ),
+  'utf8',
+);
+const targetMatchFilterSort = readFileSync(
+  join(
+    repositoryRoot,
+    'packages/twenty-apps/internal/corgi-thirteen-f/src/front-components/thirteen-f-workspace/target-match-filter-sort.ts',
+  ),
+  'utf8',
+);
+const targetMatchFilterToolbar = readFileSync(
+  join(
+    repositoryRoot,
+    'packages/twenty-apps/internal/corgi-thirteen-f/src/front-components/thirteen-f-workspace/target-match-filter-toolbar.tsx',
+  ),
+  'utf8',
+);
+const targetHolderResults = readFileSync(
+  join(
+    repositoryRoot,
+    'packages/twenty-apps/internal/corgi-thirteen-f/src/front-components/thirteen-f-workspace/target-holder-results.tsx',
+  ),
+  'utf8',
+);
+const companyThirteenF = readFileSync(
+  join(
+    repositoryRoot,
+    'packages/twenty-apps/internal/corgi-thirteen-f/src/front-components/company-thirteen-f.front-component.tsx',
+  ),
+  'utf8',
+);
+const renderedSmoke = readFileSync(
+  join(__dirname, 'corgiThirteenFFrontComponentSmoke.production.spec.ts'),
   'utf8',
 );
 const tenantVerifier = readFileSync(
@@ -104,7 +137,7 @@ const evaluateApplicationVariableHelper = (expression: string): unknown => {
 
 const APP_ID = '38ba5a6a-430e-455a-a27b-fba07af35944';
 const WORKSPACE_ID = 'eabf5d9d-fc99-4acb-b160-710ecb1db996';
-const RELEASE_VERSION = '0.6.0';
+const RELEASE_VERSION = '0.7.0';
 const PUBLISHED_VERSION = '0.3.0';
 const PREVIOUS_VERSION = '0.2.1';
 const PREVIOUS_STABLE_VERSION = '0.3.1';
@@ -244,6 +277,14 @@ const intelligenceInstallation = {
   ...exactInstallation,
   version: INTELLIGENCE_VERSION,
 };
+const provenanceRegistration = {
+  ...exactRegistration,
+  latestAvailableVersion: PROVENANCE_VERSION,
+};
+const provenanceInstallation = {
+  ...exactInstallation,
+  version: PROVENANCE_VERSION,
+};
 
 const position = (needle: string): number => {
   const index = workflow.indexOf(needle);
@@ -251,7 +292,7 @@ const position = (needle: string): number => {
   return index;
 };
 
-test('pins the exact v0.6.0 production tenant and native workspace identities', () => {
+test('pins the exact v0.7.0 production tenant and native workspace identities', () => {
   expect(workflow).toContain("if: github.ref == 'refs/heads/main'");
   expect(workflow).toContain('environment: production');
   expect(workflow).toContain('group: crm-production-deploy');
@@ -473,6 +514,7 @@ test('classifies first install, rerun, and published-version upgrades safely', (
     [historyInstallation, historyRegistration],
     [searchHotfixInstallation, searchHotfixRegistration],
     [intelligenceInstallation, intelligenceRegistration],
+    [provenanceInstallation, provenanceRegistration],
   ]) {
     expect(
       classifyDeploymentState({
@@ -647,7 +689,7 @@ test('accepts only the exact failed v0.3.0 recovery pair', () => {
   }
 });
 
-test('verifies the v0.6.0 runtime and intelligence contracts without exporting the private TARBALL app', () => {
+test('verifies the v0.7.0 runtime and intelligence contracts without exporting the private TARBALL app', () => {
   expect(verifier).not.toContain('exportApplication');
   expect(verifier).not.toContain('assertManifest');
   expect(verifier).not.toContain('metadata.exportApplication');
@@ -708,6 +750,45 @@ test('verifies the v0.6.0 runtime and intelligence contracts without exporting t
     "asset.mappingRelationship === 'PEER_FUND'",
   );
   expect(targetIntelligence).toContain('peerFundContactedFirmCount');
+  expect(targetMatchFilterSort).toContain("field: 'peer_exposure'");
+  expect(targetMatchFilterSort).toContain('filterAndSortTargetMatches');
+  expect(targetMatchFilterSort).toContain('filterAndSortCompanyFunds');
+  for (const contract of [
+    'outreachStatuses',
+    'crmMapping',
+    'mappedTickers',
+    'relationships',
+    'contactMethods',
+    'peerExposureMin',
+    'peerExposureMax',
+    'mappedExposureMin',
+    'mappedExposureMax',
+    'portfolioValueMin',
+    'portfolioValueMax',
+    'aumMin',
+    'aumMax',
+    'positionsMin',
+    'positionsMax',
+    'totalContactsMin',
+    'totalContactsMax',
+    'lastContactedFrom',
+    'lastContactedTo',
+    "case 'contact_recency'",
+    "case 'distinct_mapped_assets'",
+    "case 'firm_name'",
+  ]) {
+    expect(targetMatchFilterSort).toContain(contract);
+  }
+  expect(targetMatchFilterSort).toContain('if (range.invalid) return false');
+  expect(targetMatchFilterToolbar).toContain('Filtered matching firms');
+  expect(targetMatchFilterToolbar).toContain('Showing {filteredCount} of');
+  expect(targetHolderResults).toContain('Full result-set summary');
+  expect(targetHolderResults).toContain('Peer exposure');
+  expect(companyThirteenF).toContain('Filter by Corgi fund ticker');
+  expect(companyThirteenF).toContain('Filter by relationship type');
+  expect(companyThirteenF).toContain('Relevant fund sort direction');
+  expect(renderedSmoke).toContain('Filter and sort matching firms');
+  expect(renderedSmoke).toContain('Sort matching firms by');
   expect(targetIntelligence).toContain('peerFundOutreachProfiledFirmCount');
   expect(targetIntelligenceTests).toContain(
     'excludes reference-only firms from the peer-fund contacted denominator',
