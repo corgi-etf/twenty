@@ -25,6 +25,17 @@ import { setTestViewsInMetadataStore } from '~/testing/utils/setTestViewsInMetad
 
 let mockIsMobile = false;
 let mockCorgiHomeEnabled = false;
+let mockDefaultDashboard: {
+  id: string;
+  pageLayoutId: string;
+} | null = null;
+let mockDefaultDashboardLoading = false;
+jest.mock('@/dashboards/hooks/useDefaultDashboard', () => ({
+  useDefaultDashboard: () => ({
+    defaultDashboard: mockDefaultDashboard,
+    isLoading: mockDefaultDashboardLoading,
+  }),
+}));
 jest.mock('@/corgi-crm/home/hooks/useCorgiHomeEnabled', () => ({
   useCorgiHomeEnabled: () => mockCorgiHomeEnabled,
 }));
@@ -187,6 +198,8 @@ const renderHooks = ({
 describe('useDefaultHomePagePath', () => {
   beforeEach(() => {
     jotaiStore.set(currentUserState.atom, null);
+    mockDefaultDashboard = null;
+    mockDefaultDashboardLoading = false;
   });
   afterEach(() => {
     mockIsMobile = false;
@@ -202,6 +215,36 @@ describe('useDefaultHomePagePath', () => {
     });
     await waitFor(() =>
       expect(result.current.defaultHomePagePath).toBe(AppPath.Home),
+    );
+  });
+
+  it('opens the workspace default dashboard before the Corgi home', async () => {
+    mockCorgiHomeEnabled = true;
+    mockDefaultDashboard = {
+      id: 'f31ecf3b-87d3-4e8a-a84b-b6f0f3f8c7e2',
+      pageLayoutId: '22222222-2222-4222-8222-222222222222',
+    };
+    const { result } = renderHooks({
+      withCurrentUser: true,
+      withExistingView: false,
+    });
+
+    await waitFor(() =>
+      expect(result.current.defaultHomePagePath).toBe(
+        '/object/dashboard/f31ecf3b-87d3-4e8a-a84b-b6f0f3f8c7e2',
+      ),
+    );
+  });
+
+  it('waits for the default dashboard lookup before choosing a fallback', async () => {
+    mockDefaultDashboardLoading = true;
+    const { result } = renderHooks({
+      withCurrentUser: true,
+      withExistingView: false,
+    });
+
+    await waitFor(() =>
+      expect(result.current.defaultHomePagePath).toBe(AppPath.Index),
     );
   });
 

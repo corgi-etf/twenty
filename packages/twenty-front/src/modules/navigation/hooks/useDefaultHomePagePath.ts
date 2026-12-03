@@ -1,4 +1,5 @@
 import { useCorgiHomeEnabled } from '@/corgi-crm/home/hooks/useCorgiHomeEnabled';
+import { useDefaultDashboard } from '@/dashboards/hooks/useDefaultDashboard';
 import { currentUserState } from '@/auth/states/currentUserState';
 import { metadataStoreState } from '@/metadata-store/states/metadataStoreState';
 import { metadataStoreStatusFamilySelector } from '@/metadata-store/states/metadataStoreStatusFamilySelector';
@@ -16,13 +17,19 @@ import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomState
 import { viewsSelector } from '@/views/states/selectors/viewsSelector';
 import isEmpty from 'lodash.isempty';
 import { useCallback, useMemo } from 'react';
-import { AppPath, SettingsPath } from 'twenty-shared/types';
+import {
+  AppPath,
+  CoreObjectNameSingular,
+  SettingsPath,
+} from 'twenty-shared/types';
 import { getAppPath, getSettingsPath, isDefined } from 'twenty-shared/utils';
 
 export const useDefaultHomePagePath = () => {
   const currentUser = useAtomStateValue(currentUserState);
   const isMobile = useIsMobile();
   const isCorgiHomeEnabled = useCorgiHomeEnabled();
+  const { defaultDashboard, isLoading: isDefaultDashboardLoading } =
+    useDefaultDashboard({ skip: !isDefined(currentUser) });
   const { objectPermissionsByObjectMetadataId } = useObjectPermissions();
   const metadataStore = useAtomFamilyStateValue(
     metadataStoreState,
@@ -94,6 +101,17 @@ export const useDefaultHomePagePath = () => {
       return AppPath.SignInUp;
     }
 
+    if (isDefaultDashboardLoading) {
+      return AppPath.Index;
+    }
+
+    if (isDefined(defaultDashboard)) {
+      return getAppPath(AppPath.RecordShowPage, {
+        objectNameSingular: CoreObjectNameSingular.Dashboard,
+        objectRecordId: defaultDashboard.id,
+      });
+    }
+
     if (isMobile || isCorgiHomeEnabled) {
       return AppPath.Home;
     }
@@ -126,6 +144,8 @@ export const useDefaultHomePagePath = () => {
     );
   }, [
     currentUser,
+    defaultDashboard,
+    isDefaultDashboardLoading,
     isMobile,
     isCorgiHomeEnabled,
     readableNonSystemObjectMetadataItems,
