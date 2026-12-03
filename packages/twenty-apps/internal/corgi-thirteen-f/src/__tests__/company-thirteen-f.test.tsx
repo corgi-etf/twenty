@@ -73,6 +73,8 @@ const outreach: CompanyOutreachSummary = {
 
 const target: FirmTargetSummary = {
   targetTicker: 'CHYG',
+  mappingSetVersion: '2026-12-03.1',
+  mappingMode: 'NORMALIZED_DICTIONARY',
   asOfDate: '2026-06-30',
   dateBasis: 'LEGACY_AS_OF_UNVERIFIED',
   coverage: 'PARTIAL',
@@ -86,6 +88,12 @@ const target: FirmTargetSummary = {
       reportedValueUnit: 'USD',
       portfolioPercent: '2.5',
       ownershipPercent: '0.1',
+      mappingRelationship: 'PEER_FUND',
+      mappingSource: 'CURATED',
+      mappingRank: 1,
+      mappingConfidence: '0.95',
+      mappingWeightPercent: null,
+      mappingRationale: 'Reviewed high-yield peer',
     },
   ],
   distinctComparableAssets: 1,

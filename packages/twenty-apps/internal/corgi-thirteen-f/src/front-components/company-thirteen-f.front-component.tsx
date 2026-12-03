@@ -12,6 +12,7 @@ import {
   formatPercent,
 } from 'src/front-components/thirteen-f-workspace/format';
 import { latestAvailableFirmPeriod } from 'src/front-components/thirteen-f-workspace/periods';
+import { parseFirmTargets } from 'src/front-components/thirteen-f-workspace/target-mapping-contract';
 import type {
   CompanyOutreachSummary,
   CompanySummary,
@@ -354,10 +355,10 @@ export const CompanyThirteenF = () => {
               limit: 100,
               order: 'value_desc',
             }),
-            callThirteenFRoute<FirmTargetSummary[]>({
+            callThirteenFRoute<unknown>({
               action: 'firmTargets',
               firmId: companySummary.thirteenFFirmId,
-            }),
+            }).then(parseFirmTargets),
             callCompanyOutreachSummaries([companyId]).catch(() => []),
           ]);
         if (!requestTracker.current.isCurrent(requestGeneration)) return;
