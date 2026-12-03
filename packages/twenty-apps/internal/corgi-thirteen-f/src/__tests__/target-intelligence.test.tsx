@@ -414,6 +414,12 @@ describe('target intelligence', () => {
     expect(html).toContain('Median AUM $2.5B');
     expect(html).toContain('Median employees 42');
     expect(html).toContain('2 of 3 matching firms have CRM size profiles');
+    expect(html).toContain('Full result-set summary');
+    expect(html).toContain('use all 3 matching firms');
+    expect(html).toContain('aria-label="Filter and sort matching firms"');
+    expect(html).toContain('Showing 3 of 3 firms');
+    expect(html).toContain('Peer exposure');
+    expect(html).toContain('Reset filters and sorting');
   });
 
   it('groups mapped holdings by relationship and shows provenance without calling every asset a peer', () => {

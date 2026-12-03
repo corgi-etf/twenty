@@ -1,9 +1,19 @@
+import { useEffect, useMemo, useState } from 'react';
+
 import {
   formatCount,
   formatDate,
   formatMoney,
   formatPercent,
 } from 'src/front-components/thirteen-f-workspace/format';
+import { TargetMatchFilterToolbar } from 'src/front-components/thirteen-f-workspace/target-match-filter-toolbar';
+import {
+  DEFAULT_TARGET_MATCH_FILTERS,
+  DEFAULT_TARGET_MATCH_SORT,
+  deriveTargetMatchFilterOptions,
+  filterAndSortTargetMatches,
+  peerExposurePercent,
+} from 'src/front-components/thirteen-f-workspace/target-match-filter-sort';
 import { TargetMappedAssets } from 'src/front-components/thirteen-f-workspace/target-mapped-assets';
 import type {
   CompanyOutreachSummary,
@@ -56,6 +66,30 @@ const STYLES = {
     font: 'inherit',
     fontWeight: 650,
     textAlign: 'left',
+  },
+  sectionHeading: { margin: 0, color: '#141414', fontSize: 15 },
+  empty: {
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+    gap: 8,
+    padding: 18,
+    border: '1px dashed #D0D5DD',
+    borderRadius: 10,
+    color: '#475467',
+    background: '#F8FAFC',
+  },
+  resetButton: {
+    minHeight: 34,
+    padding: '6px 10px',
+    border: '1px solid #D0D5DD',
+    borderRadius: 7,
+    background: '#FFFFFF',
+    color: '#344054',
+    cursor: 'pointer',
+    font: 'inherit',
+    fontSize: 12,
+    fontWeight: 650,
   },
 } as const;
 
@@ -246,11 +280,29 @@ export const TargetHolderResults = ({
 }: {
   intelligence: TargetIntelligence;
   onOpenCompany(companyId: string): void;
-}) => (
-  <section
-    style={STYLES.stack}
-    aria-label={`${intelligence.targetTicker} target holders`}
-  >
+}) => {
+  const [filters, setFilters] = useState(DEFAULT_TARGET_MATCH_FILTERS);
+  const [sort, setSort] = useState(DEFAULT_TARGET_MATCH_SORT);
+  const options = useMemo(
+    () => deriveTargetMatchFilterOptions(intelligence.matches),
+    [intelligence.matches],
+  );
+  const filteredMatches = useMemo(
+    () => filterAndSortTargetMatches(intelligence.matches, filters, sort),
+    [filters, intelligence.matches, sort],
+  );
+  const resetView = () => {
+    setFilters(DEFAULT_TARGET_MATCH_FILTERS);
+    setSort(DEFAULT_TARGET_MATCH_SORT);
+  };
+
+  useEffect(resetView, [intelligence.targetTicker]);
+
+  return (
+    <section
+      style={STYLES.stack}
+      aria-label={`${intelligence.targetTicker} target holders`}
+    >
     <div>
       <h2 style={STYLES.title}>
         {intelligence.targetTicker} mapped-asset holders
@@ -259,6 +311,14 @@ export const TargetHolderResults = ({
         Firms are matched by mapped peer funds, reference assets, portfolio
         constituents, or the Corgi fund itself. Mapped exposure is the sum of
         known source portfolio percentages, not a similarity score.
+      </div>
+    </div>
+    <div>
+      <h3 style={STYLES.sectionHeading}>Full result-set summary</h3>
+      <div style={STYLES.muted}>
+        Peer-fund and all-mapped coverage metrics use all{' '}
+        {formatCount(intelligence.totalCount)} matching firms and do not change
+        when table filters are applied.
       </div>
     </div>
     <div style={STYLES.summaryGrid}>
@@ -346,11 +406,30 @@ export const TargetHolderResults = ({
         </div>
       </div>
     </div>
-    <div style={STYLES.tableWrap}>
-      <table
-        style={STYLES.table}
-        aria-label={`${intelligence.targetTicker} matching firms`}
-      >
+    <TargetMatchFilterToolbar
+      filters={filters}
+      sort={sort}
+      options={options}
+      filteredCount={filteredMatches.length}
+      totalCount={intelligence.matches.length}
+      onFiltersChange={setFilters}
+      onSortChange={setSort}
+      onReset={resetView}
+    />
+    {filteredMatches.length === 0 ? (
+      <div style={STYLES.empty} role="status">
+        <strong>No matching firms meet these filters.</strong>
+        <span>Adjust the ranges or reset the filtered table.</span>
+        <button type="button" style={STYLES.resetButton} onClick={resetView}>
+          Reset filters and sorting
+        </button>
+      </div>
+    ) : (
+      <div style={STYLES.tableWrap}>
+        <table
+          style={STYLES.table}
+          aria-label={`${intelligence.targetTicker} matching firms`}
+        >
         <thead>
           <tr>
             <th scope="col" style={STYLES.th}>
@@ -358,6 +437,9 @@ export const TargetHolderResults = ({
             </th>
             <th scope="col" style={STYLES.th}>
               Mapped assets
+            </th>
+            <th scope="col" style={STYLES.th}>
+              Peer exposure
             </th>
             <th scope="col" style={STYLES.th}>
               Mapped exposure
@@ -374,7 +456,7 @@ export const TargetHolderResults = ({
           </tr>
         </thead>
         <tbody>
-          {intelligence.matches.map(({ match, outreach }) => (
+          {filteredMatches.map(({ match, outreach }) => (
             <tr key={match.firmId}>
               <td style={STYLES.td}>
                 {match.crmCompanyId ? (
@@ -400,6 +482,13 @@ export const TargetHolderResults = ({
                   {formatCount(match.distinctComparableAssets)} distinct mapped{' '}
                   assets
                 </div>
+              </td>
+              <td style={STYLES.td}>
+                {formatPercent(
+                  peerExposurePercent(match) === null
+                    ? null
+                    : String(peerExposurePercent(match)),
+                )}
               </td>
               <td style={STYLES.td}>
                 {formatPercent(match.comparableExposurePercent)}
@@ -450,7 +539,9 @@ export const TargetHolderResults = ({
             </tr>
           ))}
         </tbody>
-      </table>
-    </div>
-  </section>
-);
+        </table>
+      </div>
+    )}
+    </section>
+  );
+};
