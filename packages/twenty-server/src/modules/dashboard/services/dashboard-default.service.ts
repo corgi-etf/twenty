@@ -1,12 +1,20 @@
 import { Injectable } from '@nestjs/common';
 
 import { IsNull } from 'typeorm';
+import { isDefined } from 'twenty-shared/utils';
 
 import { type WorkspaceAuthContext } from 'src/engine/core-modules/auth/types/workspace-auth-context.type';
 import { KeyValuePairType } from 'src/engine/core-modules/key-value-pair/key-value-pair.entity';
 import { KeyValuePairService } from 'src/engine/core-modules/key-value-pair/key-value-pair.service';
+import {
+  PermissionsException,
+  PermissionsExceptionCode,
+  PermissionsExceptionMessage,
+} from 'src/engine/metadata-modules/permissions/permissions.exception';
+import { getWorkspaceContext } from 'src/engine/twenty-orm/storage/orm-workspace-context.storage';
 import { WorkspaceOrmManager } from 'src/engine/twenty-orm/workspace-orm.manager';
 import { type WorkspaceRepository } from 'src/engine/twenty-orm/repository/workspace-repository';
+import { resolveRolePermissionConfig } from 'src/engine/twenty-orm/utils/resolve-role-permission-config.util';
 import { MY_FIRST_DASHBOARD_ID } from 'src/engine/workspace-manager/standard-objects-prefill-data/utils/prefill-dashboards.util';
 import {
   DEFAULT_DASHBOARD_KEY,
@@ -51,10 +59,7 @@ export class DashboardDefaultService {
     );
 
     return this.workspaceOrmManager.executeInWorkspaceContext(async () => {
-      const repository =
-        this.workspaceOrmManager.getRepository<DashboardWorkspaceEntity>(
-          'dashboard',
-        );
+      const repository = this.getDashboardRepository();
 
       for (const dashboardId of candidateIds) {
         const dashboard = await this.findDashboard(dashboardId, repository);
@@ -74,10 +79,7 @@ export class DashboardDefaultService {
   ): Promise<DefaultDashboardDTO> {
     const dashboard = await this.workspaceOrmManager.executeInWorkspaceContext(
       async () => {
-        const repository =
-          this.workspaceOrmManager.getRepository<DashboardWorkspaceEntity>(
-            'dashboard',
-          );
+        const repository = this.getDashboardRepository();
 
         return this.findDashboard(dashboardId, repository);
       },
@@ -122,6 +124,27 @@ export class DashboardDefaultService {
     return repository.findOne({
       where: { id: dashboardId, deletedAt: IsNull() },
     });
+  }
+
+  private getDashboardRepository(): WorkspaceRepository<DashboardWorkspaceEntity> {
+    const workspaceContext = getWorkspaceContext();
+    const rolePermissionConfig = resolveRolePermissionConfig({
+      authContext: workspaceContext.authContext,
+      userWorkspaceRoleMap: workspaceContext.userWorkspaceRoleMap,
+      apiKeyRoleMap: workspaceContext.apiKeyRoleMap,
+    });
+
+    if (!isDefined(rolePermissionConfig)) {
+      throw new PermissionsException(
+        PermissionsExceptionMessage.PERMISSION_DENIED,
+        PermissionsExceptionCode.PERMISSION_DENIED,
+      );
+    }
+
+    return this.workspaceOrmManager.getRepository<DashboardWorkspaceEntity>(
+      'dashboard',
+      rolePermissionConfig,
+    );
   }
 
   private toDTO(dashboard: DashboardWorkspaceEntity): DefaultDashboardDTO {
