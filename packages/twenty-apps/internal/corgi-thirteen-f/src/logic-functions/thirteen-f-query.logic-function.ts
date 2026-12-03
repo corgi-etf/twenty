@@ -10,6 +10,7 @@ const QUERY_ROOT = '/api/internal/thirteen-f';
 const MAX_QUERY_LENGTH = 200;
 const MAX_CURSOR_LENGTH = 500;
 const MAX_PAGE_SIZE = 100;
+const TARGET_TICKER_PATTERN = /^[A-Z0-9][A-Z0-9.-]{0,19}$/;
 const DATE_BASES = ['SEC_REPORT_PERIOD', 'LEGACY_AS_OF_UNVERIFIED'] as const;
 const APPROVED_API_ORIGINS = ['https://admin.corgiinvest.com'] as const;
 
@@ -53,6 +54,8 @@ const ACTION_KEYS = {
     'cursor',
     'limit',
   ],
+  targetHolders: ['action', 'targetTicker', 'cursor', 'limit'],
+  firmTargets: ['action', 'firmId'],
   company: ['action', 'companyId'],
 } as const;
 
@@ -137,6 +140,15 @@ const isValidBody = (body: Record<string, unknown>, action: Action) => {
         UUID_PATTERN.test(body.securityId) &&
         (body.mode === undefined || ['exact', 'latest'].includes(String(body.mode)))
       );
+    case 'targetHolders':
+      return (
+        typeof body.targetTicker === 'string' &&
+        TARGET_TICKER_PATTERN.test(body.targetTicker) &&
+        isOptionalText(body.cursor, MAX_CURSOR_LENGTH) &&
+        isOptionalLimit(body.limit)
+      );
+    case 'firmTargets':
+      return typeof body.firmId === 'string' && UUID_PATTERN.test(body.firmId);
     case 'company':
       return (
         typeof body.companyId === 'string' && UUID_PATTERN.test(body.companyId)
@@ -180,6 +192,10 @@ const buildRequestUrl = (
         return `/firms/${encodeURIComponent(String(body.firmId))}/holdings`;
       case 'holders':
         return `/securities/${encodeURIComponent(String(body.securityId))}/holders`;
+      case 'targetHolders':
+        return `/targets/${encodeURIComponent(String(body.targetTicker))}/holders`;
+      case 'firmTargets':
+        return `/firms/${encodeURIComponent(String(body.firmId))}/targets`;
       case 'company':
         return `/companies/${encodeURIComponent(String(body.companyId))}/summary`;
     }
@@ -194,6 +210,8 @@ const buildRequestUrl = (
     firm: [],
     holdings: ['asOfDate', 'dateBasis', 'q', 'cursor', 'limit', 'order'],
     holders: ['asOfDate', 'dateBasis', 'mode', 'cursor', 'limit'],
+    targetHolders: ['cursor', 'limit'],
+    firmTargets: [],
     company: [],
   };
   for (const key of keysByAction[action]) appendOptional(url.searchParams, body, key);

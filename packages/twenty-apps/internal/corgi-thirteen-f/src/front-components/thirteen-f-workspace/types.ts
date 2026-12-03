@@ -99,6 +99,79 @@ export type CompanySummary = {
   firm: FirmSummary;
 } | null;
 
+export type TargetComparableAsset = {
+  securityId: string;
+  ticker: string | null;
+  issuerName: string | null;
+  sharesOrPrincipal: string | null;
+  reportedValue: string | null;
+  reportedValueUnit: 'USD' | 'USD_THOUSANDS';
+  portfolioPercent: string | null;
+  ownershipPercent: string | null;
+};
+
+export type FirmTargetSummary = {
+  targetTicker: string;
+  asOfDate: string;
+  dateBasis: DateBasis;
+  coverage: string | null;
+  comparableAssets: TargetComparableAsset[];
+  distinctComparableAssets: number;
+  comparableExposurePercent: string | null;
+  positionCount: number;
+  totalReportedValue: string | null;
+};
+
+export type TargetFirmMatch = FirmTargetSummary & {
+  firmId: string;
+  legalName: string;
+  cik: string | null;
+  crmCompanyId: string | null;
+};
+
+export type CompanyOutreachProfile = {
+  name: string;
+  firmType: string | null;
+  assetsUnderManagement: string | null;
+  employees: number | null;
+  totalAccounts: string | null;
+  investmentAdviserRepresentatives: string | null;
+};
+
+export type CompanyOutreachMethodCounts = {
+  phoneCall: number;
+  email: number;
+  linkedin: number;
+  meeting: number;
+  other: number;
+};
+
+export type CompanyOutreachSummary = {
+  companyId: string;
+  profile: CompanyOutreachProfile;
+  contacted: boolean;
+  lastContactedAt: string | null;
+  totalCount: number;
+  internalCount: number;
+  externalCount: number;
+  unassignedCount: number;
+  methodCounts: CompanyOutreachMethodCounts;
+};
+
+export type TargetIntelligence = {
+  targetTicker: string;
+  totalCount: number;
+  linkedCompanyCount: number;
+  contactedLinkedCount: number;
+  outreachProfiledCompanyCount: number;
+  outreachUnavailableCompanyCount: number;
+  unmappedFirmCount: number;
+  matches: Array<{
+    match: TargetFirmMatch;
+    outreach: CompanyOutreachSummary | null;
+  }>;
+};
+
 export type HoldingsOrder = 'value_desc' | 'shares_desc' | 'ticker_asc';
 export type HoldersMode = 'exact' | 'latest';
 
@@ -134,4 +207,11 @@ export type ThirteenFQuery =
       cursor?: string;
       limit?: number;
     }
+  | {
+      action: 'targetHolders';
+      targetTicker: string;
+      cursor?: string;
+      limit?: number;
+    }
+  | { action: 'firmTargets'; firmId: string }
   | { action: 'company'; companyId: string };

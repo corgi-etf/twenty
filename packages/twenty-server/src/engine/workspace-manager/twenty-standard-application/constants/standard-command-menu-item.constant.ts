@@ -464,6 +464,32 @@ export const STANDARD_COMMAND_MENU_ITEMS = {
     engineComponentKey: EngineComponentKey.DUPLICATE_DASHBOARD,
     hotKeys: null,
   },
+  setDefaultDashboard: {
+    universalIdentifier: '67d0e420-1743-4e33-9f83-d64d86051d62',
+    label: i18nLabel(
+      msg({
+        message: `Set as default dashboard`,
+        context: 'commandMenuItem.label',
+      }),
+    ),
+    icon: 'IconHome',
+    isPinned: false,
+    position: 23,
+    shortLabel: i18nLabel(
+      msg({
+        message: `Set as default`,
+        context: 'commandMenuItem.shortLabel',
+      }),
+    ),
+    availabilityType: CommandMenuItemAvailabilityType.RECORD_SELECTION,
+    conditionalAvailabilityExpression:
+      'pageType == "RECORD_PAGE" and numberOfSelectedRecords == 1 and noneDefined(selectedRecords, "deletedAt") and everyDefined(selectedRecords, "pageLayoutId") and permissionFlags.WORKSPACE',
+    availabilityObjectMetadataUniversalIdentifier:
+      STANDARD_OBJECTS.dashboard.universalIdentifier,
+    frontComponentUniversalIdentifier: null,
+    engineComponentKey: EngineComponentKey.SET_DEFAULT_DASHBOARD,
+    hotKeys: null,
+  },
   activateWorkflow: {
     universalIdentifier: '44f19c85-0fd0-482f-a14e-da513c60b1b3',
     label: i18nLabel(

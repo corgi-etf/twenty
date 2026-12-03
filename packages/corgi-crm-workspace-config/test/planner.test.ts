@@ -42,9 +42,11 @@ const object = (
                   ? 'Wholesaler'
                   : name === 'notes'
                     ? 'Notes'
-                    : name === 'outcome'
-                      ? 'Outcome'
-                      : name,
+                    : name === 'emailBody'
+                      ? 'Email body'
+                      : name === 'outcome'
+                        ? 'Outcome'
+                        : name,
     type,
   })),
 });
@@ -93,6 +95,7 @@ const snapshot = (): WorkspaceConfigSnapshot => {
       ['followUpDate', 'DATE'],
       ['occurredAt', 'DATE_TIME'],
       ['notes', 'TEXT'],
+      ['emailBody', 'TEXT'],
       ['createdAt', 'DATE_TIME'],
     ]),
     object('workspaceMember'),
@@ -491,7 +494,11 @@ test('fails before mutation when company coverage is not exact', () => {
 });
 
 test('bootstraps territory fields before planning the exact sales layout', () => {
-  const firstPlan = buildWorkspaceConfigPlan(snapshot());
+  const value = snapshot();
+  value.objects[6]!.fields = value.objects[6]!.fields.filter(
+    ({ name }) => name !== 'emailBody',
+  );
+  const firstPlan = buildWorkspaceConfigPlan(value);
 
   assert.deepEqual(
     firstPlan.metadataFieldsToCreate.map(({ name, label, type }) => ({
@@ -508,6 +515,11 @@ test('bootstraps territory fields before planning the exact sales layout', () =>
       {
         name: 'territory',
         label: 'Territory',
+        type: 'TEXT',
+      },
+      {
+        name: 'emailBody',
+        label: 'Email body',
         type: 'TEXT',
       },
       {
@@ -739,6 +751,7 @@ test('requires the exact quick-log scalar field types before planning mutations'
     ['activityType', 'SELECT'],
     ['outcome', 'TEXT'],
     ['notes', 'TEXT'],
+    ['emailBody', 'TEXT'],
     ['occurredAt', 'DATE_TIME'],
     ['followUpDate', 'DATE'],
   ] as const) {

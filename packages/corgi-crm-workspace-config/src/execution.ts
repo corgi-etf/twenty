@@ -157,6 +157,7 @@ export const WORKSPACE_METADATA_BOOTSTRAP_CONTRACT_HASH = operationHash({
     'outreachActivity.activityType:TEXT:Activity Type',
     'outreachActivity.outcome:TEXT:Outcome',
     'outreachActivity.notes:TEXT:Notes',
+    'outreachActivity.emailBody:TEXT:Email body',
     'outreachActivity.occurredAt:DATE_TIME:Occurred At',
     'outreachActivity.followUpDate:DATE:Follow-up Date',
     'outreachActivity.company:RELATION:MANY_TO_ONE:company:Company',

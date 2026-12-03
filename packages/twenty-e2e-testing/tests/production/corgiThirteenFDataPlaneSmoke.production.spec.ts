@@ -84,6 +84,20 @@ type SearchResults = {
   }>;
 };
 
+type TargetHolder = {
+  firmId?: string;
+  targetTicker?: string;
+  crmCompanyId?: string | null;
+};
+
+type FirmTarget = {
+  targetTicker?: string;
+};
+
+type OutreachSummaries = {
+  items?: Array<{ companyId?: string }>;
+};
+
 const requiredEnvironment = (name: string): string => {
   const value = process.env[name]?.trim();
   if (!value) throw new Error(`${name} is required`);
@@ -269,4 +283,65 @@ test('serves native firm and reverse-holding data through the authenticated CRM 
     expect(holding.firmName?.trim().length).toBeGreaterThan(0);
     expect(holding.asOfDate).toBe(asOfDate);
   }
+
+  let targetCursor: string | undefined;
+  let firstTargetHolder: TargetHolder | undefined;
+  let linkedTargetHolder: TargetHolder | undefined;
+
+  for (
+    let pageNumber = 0;
+    pageNumber < 5 && !linkedTargetHolder;
+    pageNumber += 1
+  ) {
+    const targetHolders = await query<PageEnvelope<TargetHolder>>(
+      {
+        action: 'targetHolders',
+        targetTicker: 'CHYG',
+        limit: 100,
+        ...(targetCursor ? { cursor: targetCursor } : {}),
+      },
+      'CHYG target holders',
+    );
+
+    expect(targetHolders.totalCount).toBeGreaterThan(0);
+    expect(targetHolders.items?.length).toBeGreaterThan(0);
+    firstTargetHolder ??= targetHolders.items?.[0];
+    linkedTargetHolder ??= targetHolders.items?.find(
+      ({ crmCompanyId }) => typeof crmCompanyId === 'string',
+    );
+
+    if (!targetHolders.pageInfo?.hasNextPage) break;
+    expect(targetHolders.pageInfo.endCursor).toEqual(expect.any(String));
+    targetCursor = targetHolders.pageInfo.endCursor ?? undefined;
+  }
+
+  expect(firstTargetHolder?.firmId).toMatch(UUID_PATTERN);
+  expect(firstTargetHolder?.targetTicker).toBe('CHYG');
+
+  const firmTargets = await query<FirmTarget[]>(
+    { action: 'firmTargets', firmId: firstTargetHolder!.firmId },
+    '13F firm targets',
+  );
+  expect(firmTargets.some(({ targetTicker }) => targetTicker === 'CHYG')).toBe(
+    true,
+  );
+
+  expect(linkedTargetHolder?.crmCompanyId).toMatch(UUID_PATTERN);
+  const outreachResponse = await page.request.post(
+    new URL('/s/outreach/company-summaries', origin).href,
+    {
+      headers: {
+        Origin: origin,
+        'Content-Type': 'application/json',
+      },
+      data: { companyIds: [linkedTargetHolder!.crmCompanyId] },
+    },
+  );
+  const outreach = await readJson<OutreachSummaries>(
+    outreachResponse,
+    'cross-app company outreach',
+  );
+  expect(outreach.items).toEqual([
+    expect.objectContaining({ companyId: linkedTargetHolder!.crmCompanyId }),
+  ]);
 });

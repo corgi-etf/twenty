@@ -354,12 +354,12 @@ test('metadata bootstrap converges from no quick-log or member relation and is i
   };
 
   const first = await runWorkspaceMetadataBootstrap(api, options);
-  assert.equal(first.metadataMutations, 13);
+  assert.equal(first.metadataMutations, 14);
   assert.match(first.metadataContractHash, /^[0-9a-f]{64}$/);
   assert.equal(api.events.filter((event) => event === 'snapshot').length, 2);
   assert.equal(
     api.events.filter((event) => event.startsWith('metadata-create:')).length,
-    13,
+    14,
   );
   assert.equal(
     api.snapshot.objects

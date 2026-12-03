@@ -10,6 +10,24 @@ export const secReportPeriods = <T extends PeriodOption>(periods: T[]) =>
     .filter((period) => period.dateBasis === SEC_REPORT_PERIOD)
     .sort((left, right) => right.asOfDate.localeCompare(left.asOfDate));
 
+export const latestAvailableFirmPeriod = <T extends PeriodOption>(
+  periods: T[],
+): PeriodOption | undefined => {
+  const secPeriod = secReportPeriods(periods)[0];
+  if (secPeriod) {
+    return {
+      asOfDate: secPeriod.asOfDate,
+      dateBasis: secPeriod.dateBasis,
+    };
+  }
+  const latest = [...periods].sort((left, right) =>
+    right.asOfDate.localeCompare(left.asOfDate),
+  )[0];
+  return latest
+    ? { asOfDate: latest.asOfDate, dateBasis: latest.dateBasis }
+    : undefined;
+};
+
 export const findSecReportPeriod = (
   periods: PeriodOption[],
   value: string,

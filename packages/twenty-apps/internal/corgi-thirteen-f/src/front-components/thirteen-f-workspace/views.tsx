@@ -363,9 +363,15 @@ const HoldingsTable = ({
     </div>
   );
 
-const FilingHistory = ({ firm }: { firm: FirmDetail }) => {
+const FilingHistory = ({
+  firm,
+  dateBasis,
+}: {
+  firm: FirmDetail;
+  dateBasis: DateBasis;
+}) => {
   const filings = firm.filingHistory.filter(
-    (filing) => filing.dateBasis === 'SEC_REPORT_PERIOD',
+    (filing) => filing.dateBasis === dateBasis,
   );
 
   return <section style={STYLES.stack}>
@@ -434,18 +440,24 @@ export const FirmHoldings = ({
   dateBasis: DateBasis;
   order?: 'value_desc' | 'shares_desc' | 'ticker_asc';
   backLabel?: string;
-  onBack(): void;
+  onBack?: () => void;
   onSelectSecurity?(holding: Holding): void;
   onOrderChange?(order: 'value_desc' | 'shares_desc' | 'ticker_asc'): void;
 }) => {
   const holdingsAsOf = asOfDate;
   const holdingsDateLabel =
     dateBasis === 'SEC_REPORT_PERIOD' ? 'SEC report period' : 'Holdings as of';
+  const sourceDescription =
+    dateBasis === 'SEC_REPORT_PERIOD'
+      ? 'Composed from the applicable SEC filing accessions shown below.'
+      : 'Legacy source date is unverified; values reflect migrated portfolio data.';
 
   return <article style={STYLES.stack}>
-    <button type="button" style={STYLES.backButton} onClick={onBack}>
-      ← {backLabel}
-    </button>
+    {onBack ? (
+      <button type="button" style={STYLES.backButton} onClick={onBack}>
+        ← {backLabel}
+      </button>
+    ) : null}
     <div style={STYLES.card}>
       <div style={STYLES.row}>
         <div>
@@ -468,9 +480,7 @@ export const FirmHoldings = ({
         <div style={{ ...STYLES.firmName, fontSize: 18 }}>
           {holdingsDateLabel} {formatDate(holdingsAsOf)}
         </div>
-        <div style={STYLES.muted}>
-          Composed from the applicable SEC filing accessions shown below.
-        </div>
+        <div style={STYLES.muted}>{sourceDescription}</div>
       </div>
     </div>
     <section style={STYLES.stack}>
@@ -505,7 +515,7 @@ export const FirmHoldings = ({
         onSelectSecurity={onSelectSecurity}
       />
     </section>
-    <FilingHistory firm={firm} />
+    <FilingHistory firm={firm} dateBasis={dateBasis} />
   </article>;
 };
 

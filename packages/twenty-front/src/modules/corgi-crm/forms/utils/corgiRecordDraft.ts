@@ -12,6 +12,7 @@ export const CORGI_CREATE_FIELDS: Partial<Record<string, string[]>> = {
     'wholesaler',
     'occurredAt',
     'outcome',
+    'emailBody',
     'followUpDate',
     'notes',
   ],

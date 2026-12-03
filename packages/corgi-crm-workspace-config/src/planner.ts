@@ -132,6 +132,7 @@ const QUICK_LOG_SCALAR_FIELD_DEFINITIONS = [
   },
   { name: 'outcome', label: 'Outcome', type: 'TEXT' },
   { name: 'notes', label: 'Notes', type: 'TEXT' },
+  { name: 'emailBody', label: 'Email body', type: 'TEXT' },
   { name: 'occurredAt', label: 'Occurred At', type: 'DATE_TIME' },
   { name: 'followUpDate', label: 'Follow-up Date', type: 'DATE' },
 ] as const;

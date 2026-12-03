@@ -121,6 +121,7 @@ describe('useQuickLogCompanyActivity', () => {
         activityType: 'phone_call',
         outcome: 'left_voicemail',
         notes: ' Call again next week. ',
+        emailBody: '',
         contactId: 'person-1',
         followUpDate: '2026-09-16',
       });
@@ -135,12 +136,38 @@ describe('useQuickLogCompanyActivity', () => {
       outcome: 'left_voicemail',
       occurredAt: '2026-09-09T15:30:00.000Z',
       notes: 'Call again next week.',
+      emailBody: null,
       followUpDate: '2026-09-16',
       followUpRequestKey: expect.any(String),
     });
     expect(mockEnqueueSuccessSnackBar).toHaveBeenCalledWith({
       message: 'Activity logged.',
     });
+  });
+
+  it('stores a trimmed body for email outreach', async () => {
+    const { result } = renderHook(
+      () => useQuickLogCompanyActivity({ companyId: 'company-1' }),
+      { wrapper: Wrapper },
+    );
+
+    await act(async () => {
+      await result.current.submitActivity({
+        activityType: 'email',
+        outcome: 'no_response',
+        notes: '',
+        emailBody: '  Hello from Corgi.  ',
+        contactId: null,
+        followUpDate: '',
+      });
+    });
+
+    expect(mockCreateOneRecord).toHaveBeenCalledWith(
+      expect.objectContaining({
+        activityType: 'EMAIL',
+        emailBody: 'Hello from Corgi.',
+      }),
+    );
   });
 
   it('refuses to guess ownership when no wholesaler matches', async () => {
@@ -159,6 +186,7 @@ describe('useQuickLogCompanyActivity', () => {
         activityType: 'email',
         outcome: 'no_response',
         notes: '',
+        emailBody: 'must not persist',
         contactId: null,
         followUpDate: '',
       });
@@ -188,6 +216,7 @@ describe('useQuickLogCompanyActivity', () => {
         activityType: 'phone_call',
         outcome: 'connected',
         notes: '',
+        emailBody: '',
         contactId: null,
         followUpDate: '',
       });

@@ -14,6 +14,11 @@ test('experience preview excludes territory mutations and allows only explicit f
   )!.fields = snapshot.objects
     .find(({ nameSingular }) => nameSingular === 'company')!
     .fields.filter(({ name }) => name !== 'activeClient');
+  snapshot.objects.find(
+    ({ nameSingular }) => nameSingular === 'outreachActivity',
+  )!.fields = snapshot.objects
+    .find(({ nameSingular }) => nameSingular === 'outreachActivity')!
+    .fields.filter(({ name }) => name !== 'emailBody');
   const manifest = buildExperienceConfigManifest(snapshot, 'workspace');
   assert.equal(manifest.phase, 'metadata');
   assert.ok(
@@ -32,6 +37,13 @@ test('experience preview excludes territory mutations and allows only explicit f
     (op) => op.method === 'createMetadataField',
   )!.args[0] as { name: string };
   assert.equal(input.name, 'activeClient');
+  assert.ok(
+    manifest.operations.some(
+      (op) =>
+        op.method === 'createMetadataField' &&
+        (op.args[0] as { name: string }).name === 'emailBody',
+    ),
+  );
 });
 test('layout keeps personal views and company sorts while moving activity type first', () => {
   const snapshot = workspaceConfigFixture();

@@ -21,6 +21,10 @@ const NAVIGATION_ID = '9c000341-d6f3-48b8-9731-73c5c295eba3';
 const COMPANY_COMMAND_ID = '55a697bc-c488-4471-93f5-ece5f58d37bb';
 const WORKSPACE_FRONT_COMPONENT_ID = 'ee91c40f-759d-42bd-be49-43f0af07982b';
 const COMPANY_FRONT_COMPONENT_ID = 'e202fe49-1d7f-4bb9-9bce-77f15a2322c0';
+const COMPANY_PAGE_TAB_ID = '5df819c3-7851-4a51-86ab-29c5c9ed0830';
+const COMPANY_PAGE_WIDGET_ID = '1a114f22-e99b-4ee2-8035-282e45b34c62';
+const BROWSE_COMMAND_ID = '30be09c0-834c-4e7c-8896-fd8c323addc5';
+const OPEN_LIST_FRONT_COMPONENT_ID = '30bc7089-576f-4224-8d68-1b317e9f6119';
 const QUERY_LOGIC_FUNCTION_ID = 'a418e514-347d-4f63-a0bb-109bedddfdb1';
 const ROLE_ID = '74e11c1b-ed63-4d94-bf2a-89db86edcf39';
 const SECRET_APPLICATION_VARIABLE_MASK = '********';
@@ -83,6 +87,81 @@ const graphql = async ({ operationName, query, variables = {} }) => {
   }
 
   return body.data;
+};
+
+const callInstalledAppRoute = async (path, body) => {
+  const response = await fetch(`${API_URL}/s/${path}`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${requiredEnvironment('CORGI_CRM_API_KEY')}`,
+      'Content-Type': 'application/json',
+      Origin: API_URL,
+    },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(30_000),
+  });
+
+  if (!response.ok) {
+    throw new Error(`${path} failed with HTTP ${response.status}`);
+  }
+
+  return response.json();
+};
+
+const verifyIntelligenceContracts = async () => {
+  let cursor;
+  let firstMatch;
+  let linkedMatch;
+
+  for (let page = 0; page < 5 && !linkedMatch; page += 1) {
+    const holders = await callInstalledAppRoute('thirteen-f/query', {
+      action: 'targetHolders',
+      targetTicker: 'CHYG',
+      limit: 100,
+      ...(cursor ? { cursor } : {}),
+    });
+    if (
+      !holders ||
+      !Array.isArray(holders.items) ||
+      holders.items.length === 0 ||
+      !Number.isSafeInteger(holders.totalCount) ||
+      holders.totalCount < holders.items.length ||
+      typeof holders.pageInfo?.hasNextPage !== 'boolean'
+    ) {
+      throw new Error('CHYG target holder contract is invalid');
+    }
+    firstMatch ??= holders.items[0];
+    linkedMatch ??= holders.items.find(
+      ({ crmCompanyId }) => typeof crmCompanyId === 'string',
+    );
+    if (!holders.pageInfo.hasNextPage) break;
+    if (typeof holders.pageInfo.endCursor !== 'string') {
+      throw new Error('CHYG target holder cursor is invalid');
+    }
+    cursor = holders.pageInfo.endCursor;
+  }
+
+  if (
+    typeof firstMatch?.firmId !== 'string' ||
+    firstMatch.targetTicker !== 'CHYG'
+  ) {
+    throw new Error('CHYG target holder result is invalid');
+  }
+
+  const firmTargets = await callInstalledAppRoute('thirteen-f/query', {
+    action: 'firmTargets',
+    firmId: firstMatch.firmId,
+  });
+  if (
+    !Array.isArray(firmTargets) ||
+    !firmTargets.some(({ targetTicker }) => targetTicker === 'CHYG')
+  ) {
+    throw new Error('Firm target contract is invalid');
+  }
+
+  if (typeof linkedMatch?.crmCompanyId !== 'string') {
+    throw new Error('CHYG target holders contain no CRM-linked company');
+  }
 };
 
 const assertTenant = (workspace) => {
@@ -262,31 +341,48 @@ const verifyOnce = async () => {
       universalIdentifier === COMPANY_FRONT_COMPONENT_ID,
     'Company 13F front component',
   );
+  const openListFrontComponent = exactlyOne(
+    application.frontComponents,
+    ({ universalIdentifier }) =>
+      universalIdentifier === OPEN_LIST_FRONT_COMPONENT_ID,
+    'Open 13F list front component',
+  );
   if (
-    application.frontComponents.length !== 2 ||
+    application.frontComponents.length !== 3 ||
     workspaceFrontComponent.applicationId !== application.id ||
     workspaceFrontComponent.name !== '13F workspace' ||
     companyFrontComponent.applicationId !== application.id ||
-    companyFrontComponent.name !== 'Company 13F holdings'
+    companyFrontComponent.name !== 'Company 13F holdings' ||
+    openListFrontComponent.applicationId !== application.id ||
+    openListFrontComponent.name !== 'Open 13F list'
   ) {
     throw new Error('Corgi 13F runtime front component set is incorrect');
   }
 
-  const command = exactlyOne(
+  const companyCommand = exactlyOne(
     application.commandMenuItems,
     ({ universalIdentifier }) => universalIdentifier === COMPANY_COMMAND_ID,
     'Company 13F command',
   );
   const commandAvailability =
-    command.conditionalAvailabilityExpression?.replace(/\s+/g, '') ?? '';
+    companyCommand.conditionalAvailabilityExpression?.replace(/\s+/g, '') ?? '';
+  const browseCommand = exactlyOne(
+    application.commandMenuItems,
+    ({ universalIdentifier }) => universalIdentifier === BROWSE_COMMAND_ID,
+    'Browse 13F list command',
+  );
   if (
-    application.commandMenuItems.length !== 1 ||
-    command.applicationId !== application.id ||
-    command.label !== 'View 13F holdings' ||
-    command.availabilityType !== 'GLOBAL_OBJECT_CONTEXT' ||
-    command.frontComponentId !== companyFrontComponent.id ||
+    application.commandMenuItems.length !== 2 ||
+    companyCommand.applicationId !== application.id ||
+    companyCommand.label !== 'View 13F holdings' ||
+    companyCommand.availabilityType !== 'GLOBAL_OBJECT_CONTEXT' ||
+    companyCommand.frontComponentId !== companyFrontComponent.id ||
     !commandAvailability.includes('someDefined(selectedRecords') ||
-    !commandAvailability.includes('thirteenFFirmId')
+    !commandAvailability.includes('thirteenFFirmId') ||
+    browseCommand.applicationId !== application.id ||
+    browseCommand.label !== 'Browse 13F list' ||
+    browseCommand.availabilityType !== 'GLOBAL_OBJECT_CONTEXT' ||
+    browseCommand.frontComponentId !== openListFrontComponent.id
   ) {
     throw new Error('Corgi 13F runtime Company command is incorrect');
   }
@@ -369,6 +465,21 @@ const verifyOnce = async () => {
           }
         }
       }
+      companyRecordPageLayouts: getPageLayouts(pageLayoutType: RECORD_PAGE) {
+        id universalIdentifier applicationId name type
+        tabs {
+          id universalIdentifier applicationId title
+          widgets {
+            id universalIdentifier applicationId title type
+            configuration {
+              __typename
+              ... on FrontComponentConfiguration {
+                configurationType frontComponentId
+              }
+            }
+          }
+        }
+      }
       navigationMenuItems {
         id applicationId pageLayoutId type name
       }
@@ -415,7 +526,10 @@ const verifyOnce = async () => {
   ) {
     throw new Error('Corgi 13F runtime Company field is incorrect');
   }
-  if (command.availabilityObjectMetadataId !== companyObject.id) {
+  if (
+    companyCommand.availabilityObjectMetadataId !== companyObject.id ||
+    browseCommand.availabilityObjectMetadataId !== companyObject.id
+  ) {
     throw new Error('Corgi 13F Company command targets the wrong object');
   }
 
@@ -455,6 +569,33 @@ const verifyOnce = async () => {
     throw new Error('Corgi 13F runtime page layout is incorrect');
   }
 
+  const companyPageTabs = metadata.companyRecordPageLayouts.flatMap(
+    ({ tabs }) => tabs,
+  );
+  const companyPageTab = exactlyOne(
+    companyPageTabs,
+    ({ universalIdentifier }) => universalIdentifier === COMPANY_PAGE_TAB_ID,
+    'Company 13F page tab',
+  );
+  const companyPageWidget = exactlyOne(
+    companyPageTab.widgets,
+    ({ universalIdentifier }) =>
+      universalIdentifier === COMPANY_PAGE_WIDGET_ID,
+    'Company 13F page widget',
+  );
+  if (
+    companyPageTab.applicationId !== application.id ||
+    companyPageTab.title !== '13F' ||
+    companyPageTab.widgets.length !== 1 ||
+    companyPageWidget.applicationId !== application.id ||
+    companyPageWidget.title !== '13F holdings and outreach' ||
+    companyPageWidget.type !== 'FRONT_COMPONENT' ||
+    companyPageWidget.configuration?.configurationType !== 'FRONT_COMPONENT' ||
+    companyPageWidget.configuration.frontComponentId !== companyFrontComponent.id
+  ) {
+    throw new Error('Corgi 13F runtime Company page tab is incorrect');
+  }
+
   const navigation = exactlyOne(
     metadata.navigationMenuItems,
     ({ applicationId }) => applicationId === application.id,
@@ -491,6 +632,8 @@ const verifyOnce = async () => {
   ) {
     throw new Error('Corgi 13F runtime role is incorrect');
   }
+
+  await verifyIntelligenceContracts();
 };
 
 const verify = async () => {

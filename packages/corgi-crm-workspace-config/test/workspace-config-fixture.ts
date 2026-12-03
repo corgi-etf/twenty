@@ -34,9 +34,11 @@ export const workspaceConfigFixture = (): WorkspaceConfigSnapshot => {
                               ? 'Wholesaler'
                               : name === 'notes'
                                 ? 'Notes'
-                                : name === 'outcome'
-                                  ? 'Outcome'
-                                  : name,
+                                : name === 'emailBody'
+                                  ? 'Email body'
+                                  : name === 'outcome'
+                                    ? 'Outcome'
+                                    : name,
     type,
   });
   const companyFields = [
@@ -95,6 +97,7 @@ export const workspaceConfigFixture = (): WorkspaceConfigSnapshot => {
     field('outreachActivity', 'followUpDate', 'DATE'),
     field('outreachActivity', 'occurredAt', 'DATE_TIME'),
     field('outreachActivity', 'notes', 'TEXT'),
+    field('outreachActivity', 'emailBody', 'TEXT'),
     field('outreachActivity', 'activityType', 'SELECT'),
     field('outreachActivity', 'name', 'TEXT'),
   ];

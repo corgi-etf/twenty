@@ -68,6 +68,17 @@ describe('13F server proxy', () => {
       },
       'https://example.test/api/internal/thirteen-f/securities/71337d42-47fe-448d-a7dd-315a8385eabe/holders?asOfDate=2026-06-30&dateBasis=SEC_REPORT_PERIOD&mode=exact',
     ],
+    [
+      { action: 'targetHolders', targetTicker: 'CHYG', cursor: 'next_1', limit: 100 },
+      'https://example.test/api/internal/thirteen-f/targets/CHYG/holders?cursor=next_1&limit=100',
+    ],
+    [
+      {
+        action: 'firmTargets',
+        firmId: '71337d42-47fe-448d-a7dd-315a8385eabe',
+      },
+      'https://example.test/api/internal/thirteen-f/firms/71337d42-47fe-448d-a7dd-315a8385eabe/targets',
+    ],
   ])('forwards the exact SEC period scope for %#', async (body, expectedUrl) => {
     const fetcher = vi.fn(async () =>
       new globalThis.Response(JSON.stringify({ items: [] }), {
@@ -104,6 +115,11 @@ describe('13F server proxy', () => {
         q: 'NVDA',
         dateBasis: 'WORKBOOK_AS_OF_DATE',
       },
+    ],
+    [
+      'non-canonical target ticker',
+      context,
+      { action: 'targetHolders', targetTicker: 'chyg' },
     ],
   ])('denies %s without contacting the website', async (_name, caller, body) => {
     const fetcher = vi.fn();
