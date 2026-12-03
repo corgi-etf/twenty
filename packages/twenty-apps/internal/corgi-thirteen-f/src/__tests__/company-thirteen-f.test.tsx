@@ -1,8 +1,11 @@
+import { readFileSync } from 'node:fs';
+
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
 import {
   CompanyThirteenFContext,
+  CompanyThirteenFLoadMore,
   createCompanyThirteenFRequestTracker,
 } from 'src/front-components/company-thirteen-f.front-component';
 import { resolveInstalledThirteenFPageLayoutId } from 'src/front-components/open-thirteen-f-list.front-component';
@@ -90,6 +93,14 @@ const target: FirmTargetSummary = {
   positionCount: 2,
   totalReportedValue: '500000',
 };
+
+const companySource = readFileSync(
+  new URL(
+    '../front-components/company-thirteen-f.front-component.tsx',
+    import.meta.url,
+  ),
+  'utf8',
+);
 
 describe('company 13F experience', () => {
   it('falls back to the newest legacy period only when no SEC period exists', () => {
@@ -189,5 +200,27 @@ describe('company 13F experience', () => {
     expect(tracker.finishLoadMore(firstPageRequest!)).toBe(false);
     expect(tracker.isLoadMoreCurrent(secondPageRequest!)).toBe(true);
     expect(tracker.finishLoadMore(secondPageRequest!)).toBe(true);
+  });
+
+  it('keeps loaded holdings visible and offers retry after load-more fails', () => {
+    const html = renderToStaticMarkup(
+      <CompanyThirteenFLoadMore
+        hasNextPage
+        loadingMore={false}
+        holdingsCount={100}
+        totalCount={200}
+        error="Could not load more holdings. Try again."
+        onLoadMore={() => undefined}
+      />,
+    );
+
+    expect(html).toContain('Load more · 100 of 200');
+    expect(html).toContain('Could not load more holdings. Try again.');
+    expect(companySource).toMatch(
+      /catch \{[\s\S]*setLoadMoreError\([\s\S]*finally/,
+    );
+    expect(companySource).not.toMatch(
+      /catch \{[\s\S]{0,180}setStatus\('error'\)/,
+    );
   });
 });

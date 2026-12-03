@@ -128,11 +128,8 @@ export const createCompanyThirteenFRequestTracker = () => {
       loadMoreRequest = null;
       return generation;
     },
-    isCurrent: (requestGeneration: number) =>
-      requestGeneration === generation,
-    startLoadMore: (
-      key: string,
-    ): CompanyThirteenFLoadMoreRequest | null => {
+    isCurrent: (requestGeneration: number) => requestGeneration === generation,
+    startLoadMore: (key: string): CompanyThirteenFLoadMoreRequest | null => {
       if (loadMoreRequest) return null;
       loadMoreRequest = { generation, key };
       return loadMoreRequest;
@@ -202,10 +199,18 @@ export const CompanyThirteenFContext = ({
         <table style={STYLES.table} aria-label="Relevant Corgi target funds">
           <thead>
             <tr>
-              <th scope="col" style={STYLES.th}>Corgi fund</th>
-              <th scope="col" style={STYLES.th}>Comparable assets</th>
-              <th scope="col" style={STYLES.th}>Exposure</th>
-              <th scope="col" style={STYLES.th}>Portfolio</th>
+              <th scope="col" style={STYLES.th}>
+                Corgi fund
+              </th>
+              <th scope="col" style={STYLES.th}>
+                Comparable assets
+              </th>
+              <th scope="col" style={STYLES.th}>
+                Exposure
+              </th>
+              <th scope="col" style={STYLES.th}>
+                Portfolio
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -244,6 +249,43 @@ export const CompanyThirteenFContext = ({
   </section>
 );
 
+export const CompanyThirteenFLoadMore = ({
+  hasNextPage,
+  loadingMore,
+  holdingsCount,
+  totalCount,
+  error,
+  onLoadMore,
+}: {
+  hasNextPage: boolean;
+  loadingMore: boolean;
+  holdingsCount: number;
+  totalCount: number;
+  error: string | null;
+  onLoadMore: () => void | Promise<void>;
+}) => (
+  <>
+    {hasNextPage ? (
+      <button
+        type="button"
+        style={STYLES.loadMore}
+        disabled={loadingMore}
+        aria-busy={loadingMore}
+        onClick={onLoadMore}
+      >
+        {loadingMore
+          ? 'Loading…'
+          : `Load more · ${formatCount(holdingsCount)} of ${formatCount(totalCount)}`}
+      </button>
+    ) : null}
+    {error ? (
+      <div style={STYLES.error} role="alert">
+        {error}
+      </div>
+    ) : null}
+  </>
+);
+
 export const CompanyThirteenF = () => {
   const companyId = useRecordId();
   const requestTracker = useRef(createCompanyThirteenFRequestTracker());
@@ -261,6 +303,7 @@ export const CompanyThirteenF = () => {
   const [targets, setTargets] = useState<FirmTargetSummary[]>([]);
   const [outreach, setOutreach] = useState<CompanyOutreachSummary | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
   const [status, setStatus] = useState<
     'loading' | 'ready' | 'missing' | 'no-sec' | 'error'
   >('loading');
@@ -277,6 +320,7 @@ export const CompanyThirteenF = () => {
     setTargets([]);
     setOutreach(null);
     setLoadingMore(false);
+    setLoadMoreError(null);
 
     if (!companyId) {
       setStatus('missing');
@@ -300,21 +344,22 @@ export const CompanyThirteenF = () => {
           setStatus('no-sec');
           return;
         }
-        const [holdingsResult, targetResult, outreachResult] = await Promise.all([
-          callThirteenFRoute<HoldingsPageEnvelope>({
-            action: 'holdings',
-            firmId: companySummary.thirteenFFirmId,
-            asOfDate: period.asOfDate,
-            dateBasis: period.dateBasis,
-            limit: 100,
-            order: 'value_desc',
-          }),
-          callThirteenFRoute<FirmTargetSummary[]>({
-            action: 'firmTargets',
-            firmId: companySummary.thirteenFFirmId,
-          }),
-          callCompanyOutreachSummaries([companyId]).catch(() => []),
-        ]);
+        const [holdingsResult, targetResult, outreachResult] =
+          await Promise.all([
+            callThirteenFRoute<HoldingsPageEnvelope>({
+              action: 'holdings',
+              firmId: companySummary.thirteenFFirmId,
+              asOfDate: period.asOfDate,
+              dateBasis: period.dateBasis,
+              limit: 100,
+              order: 'value_desc',
+            }),
+            callThirteenFRoute<FirmTargetSummary[]>({
+              action: 'firmTargets',
+              firmId: companySummary.thirteenFFirmId,
+            }),
+            callCompanyOutreachSummaries([companyId]).catch(() => []),
+          ]);
         if (!requestTracker.current.isCurrent(requestGeneration)) return;
         setFirm(firmResult);
         setSelectedPeriod(period);
@@ -340,13 +385,7 @@ export const CompanyThirteenF = () => {
   }, [companyId]);
 
   const loadMore = async () => {
-    if (
-      !firm ||
-      !selectedPeriod ||
-      !nextCursor ||
-      !hasNextPage ||
-      loadingMore
-    )
+    if (!firm || !selectedPeriod || !nextCursor || !hasNextPage || loadingMore)
       return;
     const request = requestTracker.current.startLoadMore(
       [
@@ -358,6 +397,7 @@ export const CompanyThirteenF = () => {
     );
     if (!request) return;
     setLoadingMore(true);
+    setLoadMoreError(null);
     try {
       const page = await callThirteenFRoute<HoldingsPageEnvelope>({
         action: 'holdings',
@@ -376,7 +416,7 @@ export const CompanyThirteenF = () => {
       setHasNextPage(Boolean(page.pageInfo.hasNextPage));
     } catch {
       if (requestTracker.current.isLoadMoreCurrent(request)) {
-        setStatus('error');
+        setLoadMoreError('Could not load more holdings. Try again.');
       }
     } finally {
       if (requestTracker.current.finishLoadMore(request)) {
@@ -429,19 +469,14 @@ export const CompanyThirteenF = () => {
         asOfDate={selectedPeriod.asOfDate}
         dateBasis={selectedPeriod.dateBasis}
       />
-      {hasNextPage ? (
-        <button
-          type="button"
-          style={STYLES.loadMore}
-          disabled={loadingMore}
-          aria-busy={loadingMore}
-          onClick={loadMore}
-        >
-          {loadingMore
-            ? 'Loading…'
-            : `Load more · ${formatCount(holdings.length)} of ${formatCount(totalCount)}`}
-        </button>
-      ) : null}
+      <CompanyThirteenFLoadMore
+        hasNextPage={hasNextPage}
+        loadingMore={loadingMore}
+        holdingsCount={holdings.length}
+        totalCount={totalCount}
+        error={loadMoreError}
+        onLoadMore={loadMore}
+      />
     </div>
   );
 };
