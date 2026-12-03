@@ -207,6 +207,21 @@ test('renders and navigates the native 13F page without a FrontComponent runtime
     timeout: 30_000,
   });
 
+  const searchInput = page.locator('input[aria-label="Search 13F data"]');
+  await searchInput.fill('ITA');
+  await expect(
+    page.getByRole('heading', { name: /^Securities \(\d+\)$/ }),
+  ).toBeVisible({ timeout: 30_000 });
+  await expect(
+    page.getByRole('button', { name: /\bITA\b/ }).first(),
+  ).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+
+  await searchInput.fill('');
+  await expect(page.getByRole('region', { name: '13F firms' })).toBeVisible({
+    timeout: 30_000,
+  });
+
   const firmDirectory = page.getByRole('region', { name: '13F firms' });
   const directoryFirmButton = firmDirectory.getByRole('button').first();
   const directoryFirmName = await readButtonLabel(directoryFirmButton);

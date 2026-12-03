@@ -138,6 +138,12 @@ describe('13F workspace journeys', () => {
     expect(workspaceSource).not.toContain("action: 'summary'");
   });
 
+  it('keeps unified search requests within the upstream page-size limit', () => {
+    expect(workspaceSource).toMatch(
+      /action: 'search',[\s\S]*?q: trimmed,[\s\S]*?limit: 25/,
+    );
+  });
+
   it('invalidates an in-flight load-more request before switching workspace scope', () => {
     expect(workspaceSource).toContain('invalidateLoadMoreRequest');
     expect(workspaceSource).toContain('finishLoadMoreRequest');
