@@ -164,6 +164,12 @@ describe('company 13F experience', () => {
     expect(html).toContain('Peer fund');
     expect(html).toContain('Curated · Confidence 95% · Rank 1');
     expect(html).toContain('Dictionary 2026-12-03.1');
+    expect(html).toContain('Showing 1 of 1 relevant funds');
+    expect(html).toContain('aria-label="Filter by Corgi fund ticker"');
+    expect(html).toContain('aria-label="Filter by relationship type"');
+    expect(html).toContain('aria-label="Sort relevant funds by"');
+    expect(html).toContain('aria-label="Relevant fund sort direction: descending"');
+    expect(html).toContain('Peer exposure');
   });
 
   it('labels a reference asset as a reference rather than a peer fund', () => {

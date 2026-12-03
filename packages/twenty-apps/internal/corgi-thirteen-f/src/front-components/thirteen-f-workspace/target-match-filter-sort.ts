@@ -1,6 +1,6 @@
 import type {
   CompanyOutreachMethodCounts,
-  TargetFirmMatch,
+  FirmTargetSummary,
   TargetIntelligence,
   TargetMappingRelationship,
 } from 'src/front-components/thirteen-f-workspace/types';
@@ -19,6 +19,10 @@ export type TargetMatchSortField =
   | 'positions'
   | 'firm_name';
 export type SortDirection = 'asc' | 'desc';
+export type CompanyFundSortField =
+  | 'target_ticker'
+  | 'mapped_exposure'
+  | 'peer_exposure';
 
 export type TargetMatchFilters = {
   outreachStatuses: OutreachStatus[];
@@ -51,6 +55,21 @@ export type TargetMatchFilterOptions = {
   mappedTickers: string[];
   relationships: TargetMappingRelationship[];
   contactMethods: ContactMethod[];
+};
+
+export type CompanyFundFilters = {
+  targetTickers: string[];
+  relationships: TargetMappingRelationship[];
+};
+
+export type CompanyFundSort = {
+  field: CompanyFundSortField;
+  direction: SortDirection;
+};
+
+export type CompanyFundFilterOptions = {
+  targetTickers: string[];
+  relationships: TargetMappingRelationship[];
 };
 
 type MatchRow = TargetIntelligence['matches'][number];
@@ -94,6 +113,16 @@ export const DEFAULT_TARGET_MATCH_FILTERS: TargetMatchFilters = {
 
 export const DEFAULT_TARGET_MATCH_SORT: TargetMatchSort = {
   field: 'peer_exposure',
+  direction: 'desc',
+};
+
+export const DEFAULT_COMPANY_FUND_FILTERS: CompanyFundFilters = {
+  targetTickers: [],
+  relationships: [],
+};
+
+export const DEFAULT_COMPANY_FUND_SORT: CompanyFundSort = {
+  field: 'mapped_exposure',
   direction: 'desc',
 };
 
@@ -167,7 +196,9 @@ const parseTimestamp = (value: string | null | undefined): number | null => {
   return Number.isFinite(parsed) ? parsed : null;
 };
 
-export const peerExposurePercent = (match: TargetFirmMatch): number | null => {
+export const peerExposurePercent = (
+  match: Pick<FirmTargetSummary, 'comparableAssets'>,
+): number | null => {
   const peerAssets = match.comparableAssets.filter(
     (asset) => asset.mappingRelationship === 'PEER_FUND',
   );
@@ -397,3 +428,72 @@ export const deriveTargetMatchFilterOptions = (
 
 export const targetMatchFiltersActive = (filters: TargetMatchFilters) =>
   JSON.stringify(filters) !== JSON.stringify(DEFAULT_TARGET_MATCH_FILTERS);
+
+const companyFundSortValue = (
+  target: FirmTargetSummary,
+  field: CompanyFundSortField,
+): number | string | null => {
+  switch (field) {
+    case 'target_ticker':
+      return target.targetTicker;
+    case 'mapped_exposure':
+      return parseMetricNumber(target.comparableExposurePercent);
+    case 'peer_exposure':
+      return peerExposurePercent(target);
+  }
+};
+
+export const filterAndSortCompanyFunds = (
+  targets: FirmTargetSummary[],
+  filters: CompanyFundFilters,
+  sort: CompanyFundSort,
+): FirmTargetSummary[] => {
+  const selectedTickers = new Set(
+    filters.targetTickers.map((ticker) => ticker.trim().toUpperCase()),
+  );
+  return targets
+    .filter((target) => {
+      if (
+        selectedTickers.size > 0 &&
+        !selectedTickers.has(target.targetTicker.trim().toUpperCase())
+      ) {
+        return false;
+      }
+      return (
+        filters.relationships.length === 0 ||
+        target.comparableAssets.some((asset) =>
+          filters.relationships.includes(asset.mappingRelationship),
+        )
+      );
+    })
+    .sort((left, right) => {
+      const leftValue = companyFundSortValue(left, sort.field);
+      const rightValue = companyFundSortValue(right, sort.field);
+      if (leftValue === null && rightValue !== null) return 1;
+      if (leftValue !== null && rightValue === null) return -1;
+      if (leftValue !== null && rightValue !== null) {
+        const result = compareKnown(leftValue, rightValue);
+        if (result !== 0) return sort.direction === 'asc' ? result : -result;
+      }
+      return left.targetTicker.localeCompare(right.targetTicker);
+    });
+};
+
+export const deriveCompanyFundFilterOptions = (
+  targets: FirmTargetSummary[],
+): CompanyFundFilterOptions => {
+  const tickers = new Set<string>();
+  const relationships = new Set<TargetMappingRelationship>();
+  for (const target of targets) {
+    tickers.add(target.targetTicker.trim().toUpperCase());
+    for (const comparable of target.comparableAssets) {
+      relationships.add(comparable.mappingRelationship);
+    }
+  }
+  return {
+    targetTickers: [...tickers].sort((left, right) => left.localeCompare(right)),
+    relationships: RELATIONSHIP_ORDER.filter((relationship) =>
+      relationships.has(relationship),
+    ),
+  };
+};

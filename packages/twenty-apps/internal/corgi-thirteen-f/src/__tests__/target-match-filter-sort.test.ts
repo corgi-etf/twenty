@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  DEFAULT_COMPANY_FUND_FILTERS,
+  DEFAULT_COMPANY_FUND_SORT,
   DEFAULT_TARGET_MATCH_FILTERS,
   DEFAULT_TARGET_MATCH_SORT,
+  deriveCompanyFundFilterOptions,
   deriveTargetMatchFilterOptions,
+  filterAndSortCompanyFunds,
   filterAndSortTargetMatches,
   peerExposurePercent,
   type TargetMatchFilters,
@@ -526,5 +530,69 @@ describe('target match filter and sort', () => {
     );
 
     expect(rows).toEqual(original);
+  });
+});
+
+describe('company relevant fund filter and sort', () => {
+  const target = (ticker: string, exposure: string, relationship: TargetFirmMatch['comparableAssets'][number]['mappingRelationship']) => ({
+    ...row(ticker).match,
+    targetTicker: ticker,
+    comparableAssets: [asset(`${ticker}-ASSET`, relationship, exposure)],
+    comparableExposurePercent: exposure,
+  });
+
+  it('filters target ticker and relationship and defaults to exposure descending', () => {
+    const targets = [
+      target('CHYG', '2', 'PEER_FUND'),
+      target('GPTZ', '8', 'PORTFOLIO_CONSTITUENT'),
+      target('MUSH', '4', 'REFERENCE_ASSET'),
+    ];
+
+    expect(
+      filterAndSortCompanyFunds(
+        targets,
+        DEFAULT_COMPANY_FUND_FILTERS,
+        DEFAULT_COMPANY_FUND_SORT,
+      ).map(({ targetTicker }) => targetTicker),
+    ).toEqual(['GPTZ', 'MUSH', 'CHYG']);
+    expect(
+      filterAndSortCompanyFunds(
+        targets,
+        { targetTickers: ['CHYG', 'MUSH'], relationships: ['PEER_FUND'] },
+        DEFAULT_COMPANY_FUND_SORT,
+      ).map(({ targetTicker }) => targetTicker),
+    ).toEqual(['CHYG']);
+  });
+
+  it('sorts company funds by target ticker, mapped exposure, or peer exposure', () => {
+    const targets = [
+      target('CHYG', '2', 'PEER_FUND'),
+      target('GPTZ', '8', 'PORTFOLIO_CONSTITUENT'),
+      target('MUSH', '4', 'PEER_FUND'),
+    ];
+    expect(
+      filterAndSortCompanyFunds(targets, DEFAULT_COMPANY_FUND_FILTERS, {
+        field: 'target_ticker',
+        direction: 'asc',
+      }).map(({ targetTicker }) => targetTicker),
+    ).toEqual(['CHYG', 'GPTZ', 'MUSH']);
+    expect(
+      filterAndSortCompanyFunds(targets, DEFAULT_COMPANY_FUND_FILTERS, {
+        field: 'peer_exposure',
+        direction: 'desc',
+      }).map(({ targetTicker }) => targetTicker),
+    ).toEqual(['MUSH', 'CHYG', 'GPTZ']);
+  });
+
+  it('derives company fund options from the full target list', () => {
+    expect(
+      deriveCompanyFundFilterOptions([
+        target('GPTZ', '8', 'PORTFOLIO_CONSTITUENT'),
+        target('CHYG', '2', 'PEER_FUND'),
+      ]),
+    ).toEqual({
+      targetTickers: ['CHYG', 'GPTZ'],
+      relationships: ['PEER_FUND', 'PORTFOLIO_CONSTITUENT'],
+    });
   });
 });
