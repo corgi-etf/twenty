@@ -28,6 +28,21 @@ const OPEN_LIST_FRONT_COMPONENT_ID = '30bc7089-576f-4224-8d68-1b317e9f6119';
 const QUERY_LOGIC_FUNCTION_ID = 'a418e514-347d-4f63-a0bb-109bedddfdb1';
 const ROLE_ID = '74e11c1b-ed63-4d94-bf2a-89db86edcf39';
 const SECRET_APPLICATION_VARIABLE_MASK = '********';
+const TARGET_TICKERS = ['CHYG', 'GPTZ'];
+const TARGET_MAPPING_RELATIONSHIPS = new Set([
+  'PEER_FUND',
+  'REFERENCE_ASSET',
+  'PORTFOLIO_CONSTITUENT',
+  'SELF_FUND',
+]);
+const TARGET_MAPPING_SOURCES = new Set([
+  'CURATED',
+  'LEGACY_TAG',
+  'COMPETITORS_MAP',
+  'FUND_METADATA',
+  'LATEST_HOLDINGS',
+  'TWELVE_DATA_CATEGORY',
+]);
 
 const expectedApplicationVariableDisplayValue = (expectedValue, isSecret) => {
   if (!isSecret || expectedValue === '') {
@@ -108,55 +123,108 @@ const callInstalledAppRoute = async (path, body) => {
   return response.json();
 };
 
+const decimalInRange = (value, minimum, maximum, minimumExclusive = false) => {
+  if (typeof value !== 'string' || value.trim() === '') return false;
+  const parsed = Number(value);
+  return (
+    Number.isFinite(parsed) &&
+    (minimumExclusive ? parsed > minimum : parsed >= minimum) &&
+    parsed <= maximum
+  );
+};
+
+const assertTargetMapping = (target, targetTicker) => {
+  if (
+    target?.targetTicker !== targetTicker ||
+    target.mappingMode !== 'NORMALIZED_DICTIONARY' ||
+    typeof target.mappingSetVersion !== 'string' ||
+    target.mappingSetVersion.length === 0 ||
+    !Array.isArray(target.comparableAssets) ||
+    target.comparableAssets.length === 0 ||
+    !Number.isSafeInteger(target.distinctComparableAssets) ||
+    target.distinctComparableAssets < 1
+  ) {
+    throw new Error(`${targetTicker} target mapping contract is invalid`);
+  }
+
+  for (const asset of target.comparableAssets) {
+    if (
+      typeof asset?.securityId !== 'string' ||
+      !TARGET_MAPPING_RELATIONSHIPS.has(asset.mappingRelationship) ||
+      !TARGET_MAPPING_SOURCES.has(asset.mappingSource) ||
+      !Number.isSafeInteger(asset.mappingRank) ||
+      asset.mappingRank < 1 ||
+      !decimalInRange(asset.mappingConfidence, 0, 1) ||
+      !(
+        asset.mappingWeightPercent === null ||
+        decimalInRange(asset.mappingWeightPercent, 0, 100, true)
+      ) ||
+      typeof asset.mappingRationale !== 'string' ||
+      asset.mappingRationale.length === 0
+    ) {
+      throw new Error(`${targetTicker} mapped asset provenance is invalid`);
+    }
+  }
+};
+
 const verifyIntelligenceContracts = async () => {
-  let cursor;
-  let firstMatch;
   let linkedMatch;
 
-  for (let page = 0; page < 5 && !linkedMatch; page += 1) {
-    const holders = await callInstalledAppRoute('thirteen-f/query', {
-      action: 'targetHolders',
-      targetTicker: 'CHYG',
-      limit: 100,
-      ...(cursor ? { cursor } : {}),
+  for (const targetTicker of TARGET_TICKERS) {
+    let cursor;
+    let firstMatch;
+
+    for (let page = 0; page < 5; page += 1) {
+      const holders = await callInstalledAppRoute('thirteen-f/query', {
+        action: 'targetHolders',
+        targetTicker,
+        limit: 100,
+        ...(cursor ? { cursor } : {}),
+      });
+      if (
+        !holders ||
+        !Array.isArray(holders.items) ||
+        holders.items.length === 0 ||
+        !Number.isSafeInteger(holders.totalCount) ||
+        holders.totalCount < holders.items.length ||
+        typeof holders.pageInfo?.hasNextPage !== 'boolean'
+      ) {
+        throw new Error(`${targetTicker} target holder contract is invalid`);
+      }
+      for (const match of holders.items) {
+        assertTargetMapping(match, targetTicker);
+      }
+      firstMatch ??= holders.items[0];
+      if (targetTicker === 'CHYG') {
+        linkedMatch ??= holders.items.find(
+          ({ crmCompanyId }) => typeof crmCompanyId === 'string',
+        );
+      }
+      if (
+        !holders.pageInfo.hasNextPage ||
+        targetTicker !== 'CHYG' ||
+        linkedMatch
+      ) {
+        break;
+      }
+      if (typeof holders.pageInfo.endCursor !== 'string') {
+        throw new Error(`${targetTicker} target holder cursor is invalid`);
+      }
+      cursor = holders.pageInfo.endCursor;
+    }
+
+    if (typeof firstMatch?.firmId !== 'string') {
+      throw new Error(`${targetTicker} target holder result is invalid`);
+    }
+
+    const firmTargets = await callInstalledAppRoute('thirteen-f/query', {
+      action: 'firmTargets',
+      firmId: firstMatch.firmId,
     });
-    if (
-      !holders ||
-      !Array.isArray(holders.items) ||
-      holders.items.length === 0 ||
-      !Number.isSafeInteger(holders.totalCount) ||
-      holders.totalCount < holders.items.length ||
-      typeof holders.pageInfo?.hasNextPage !== 'boolean'
-    ) {
-      throw new Error('CHYG target holder contract is invalid');
-    }
-    firstMatch ??= holders.items[0];
-    linkedMatch ??= holders.items.find(
-      ({ crmCompanyId }) => typeof crmCompanyId === 'string',
-    );
-    if (!holders.pageInfo.hasNextPage) break;
-    if (typeof holders.pageInfo.endCursor !== 'string') {
-      throw new Error('CHYG target holder cursor is invalid');
-    }
-    cursor = holders.pageInfo.endCursor;
-  }
-
-  if (
-    typeof firstMatch?.firmId !== 'string' ||
-    firstMatch.targetTicker !== 'CHYG'
-  ) {
-    throw new Error('CHYG target holder result is invalid');
-  }
-
-  const firmTargets = await callInstalledAppRoute('thirteen-f/query', {
-    action: 'firmTargets',
-    firmId: firstMatch.firmId,
-  });
-  if (
-    !Array.isArray(firmTargets) ||
-    !firmTargets.some(({ targetTicker }) => targetTicker === 'CHYG')
-  ) {
-    throw new Error('Firm target contract is invalid');
+    const matchingTarget = Array.isArray(firmTargets)
+      ? firmTargets.find((target) => target.targetTicker === targetTicker)
+      : undefined;
+    assertTargetMapping(matchingTarget, targetTicker);
   }
 
   if (typeof linkedMatch?.crmCompanyId !== 'string') {
@@ -579,8 +647,7 @@ const verifyOnce = async () => {
   );
   const companyPageWidget = exactlyOne(
     companyPageTab.widgets,
-    ({ universalIdentifier }) =>
-      universalIdentifier === COMPANY_PAGE_WIDGET_ID,
+    ({ universalIdentifier }) => universalIdentifier === COMPANY_PAGE_WIDGET_ID,
     'Company 13F page widget',
   );
   if (
@@ -591,7 +658,8 @@ const verifyOnce = async () => {
     companyPageWidget.title !== '13F holdings and outreach' ||
     companyPageWidget.type !== 'FRONT_COMPONENT' ||
     companyPageWidget.configuration?.configurationType !== 'FRONT_COMPONENT' ||
-    companyPageWidget.configuration.frontComponentId !== companyFrontComponent.id
+    companyPageWidget.configuration.frontComponentId !==
+      companyFrontComponent.id
   ) {
     throw new Error('Corgi 13F runtime Company page tab is incorrect');
   }

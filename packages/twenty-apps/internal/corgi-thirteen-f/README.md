@@ -1,9 +1,17 @@
 # Corgi 13F
 
+Current private release: **0.6.0**.
+
 This private Twenty app provides one native **13F** workspace for reviewing
 firms and their holdings. Users can search by firm, ticker, issuer, CUSIP, or
 CIK; select an as-of date; inspect a firm's positions and filing history; and
 reverse-search a security to find every holding firm.
+
+Target-fund results preserve the normalized dictionary provenance. Peer funds,
+reference assets, portfolio constituents, and the target fund itself remain
+separate relationship groups, with source, confidence, rank, weight, rationale,
+and mapped portfolio exposure shown where available. A ticker with no target
+matches still falls through to the ordinary firm/security search.
 
 The website 13F bounded context owns the canonical filing and holding records.
 The CRM stores no copies of that dataset and exposes no document or download
