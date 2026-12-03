@@ -13,6 +13,7 @@ import {
 } from 'src/front-components/thirteen-f-workspace/format';
 import { latestAvailableFirmPeriod } from 'src/front-components/thirteen-f-workspace/periods';
 import { parseFirmTargets } from 'src/front-components/thirteen-f-workspace/target-mapping-contract';
+import { TargetMappedAssets } from 'src/front-components/thirteen-f-workspace/target-mapped-assets';
 import type {
   CompanyOutreachSummary,
   CompanySummary,
@@ -193,7 +194,7 @@ export const CompanyThirteenFContext = ({
     <h3 style={STYLES.heading}>Relevant Corgi funds</h3>
     {targets.length === 0 ? (
       <div style={STYLES.muted}>
-        No Corgi target funds are tagged to this firm’s holdings.
+        No Corgi target funds map to this firm’s holdings.
       </div>
     ) : (
       <div style={STYLES.tableWrap}>
@@ -204,10 +205,10 @@ export const CompanyThirteenFContext = ({
                 Corgi fund
               </th>
               <th scope="col" style={STYLES.th}>
-                Comparable assets
+                Mapped assets
               </th>
               <th scope="col" style={STYLES.th}>
-                Exposure
+                Mapped exposure
               </th>
               <th scope="col" style={STYLES.th}>
                 Portfolio
@@ -222,14 +223,10 @@ export const CompanyThirteenFContext = ({
                   <div style={STYLES.muted}>{formatDate(target.asOfDate)}</div>
                 </td>
                 <td style={STYLES.td}>
-                  {target.comparableAssets
-                    .map(
-                      (asset) =>
-                        asset.ticker ?? asset.issuerName ?? 'Unknown asset',
-                    )
-                    .join(', ')}
+                  <TargetMappedAssets target={target} />
                   <div style={STYLES.muted}>
-                    {formatCount(target.distinctComparableAssets)} distinct
+                    {formatCount(target.distinctComparableAssets)} distinct{' '}
+                    mapped assets
                   </div>
                 </td>
                 <td style={STYLES.td}>
