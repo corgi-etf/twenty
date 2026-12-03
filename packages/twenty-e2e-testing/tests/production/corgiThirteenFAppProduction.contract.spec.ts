@@ -7,6 +7,7 @@ import { expect, test } from '@playwright/test';
 import { buildSchema, parse, validate } from 'graphql';
 
 import {
+  SEARCH_HOTFIX_VERSION,
   VERSION as DEPLOYMENT_VERSION,
   classifyDeploymentState,
 } from './corgiThirteenFDeploymentState.mjs';
@@ -81,7 +82,7 @@ const evaluateApplicationVariableHelper = (expression: string): unknown => {
 
 const APP_ID = '38ba5a6a-430e-455a-a27b-fba07af35944';
 const WORKSPACE_ID = 'eabf5d9d-fc99-4acb-b160-710ecb1db996';
-const RELEASE_VERSION = '0.4.2';
+const RELEASE_VERSION = '0.5.0';
 const PUBLISHED_VERSION = '0.3.0';
 const PREVIOUS_VERSION = '0.2.1';
 const PREVIOUS_STABLE_VERSION = '0.3.1';
@@ -99,6 +100,10 @@ const EXPECTED_IDS = [
   '55a697bc-c488-4471-93f5-ece5f58d37bb',
   'ee91c40f-759d-42bd-be49-43f0af07982b',
   'e202fe49-1d7f-4bb9-9bce-77f15a2322c0',
+  '5df819c3-7851-4a51-86ab-29c5c9ed0830',
+  '1a114f22-e99b-4ee2-8035-282e45b34c62',
+  '30be09c0-834c-4e7c-8896-fd8c323addc5',
+  '30bc7089-576f-4224-8d68-1b317e9f6119',
   'a418e514-347d-4f63-a0bb-109bedddfdb1',
   '7c8630fc-233a-42e2-a19b-bd750a597435',
   'fefc317b-7aa5-4e6a-8ad7-046dd0dd04b5',
@@ -201,6 +206,14 @@ const historyInstallation = {
   ...exactInstallation,
   version: HISTORY_VERSION,
 };
+const searchHotfixRegistration = {
+  ...exactRegistration,
+  latestAvailableVersion: SEARCH_HOTFIX_VERSION,
+};
+const searchHotfixInstallation = {
+  ...exactInstallation,
+  version: SEARCH_HOTFIX_VERSION,
+};
 
 const position = (needle: string): number => {
   const index = workflow.indexOf(needle);
@@ -208,7 +221,7 @@ const position = (needle: string): number => {
   return index;
 };
 
-test('pins the exact v0.4.2 production tenant and native workspace identities', () => {
+test('pins the exact v0.5.0 production tenant and native workspace identities', () => {
   expect(workflow).toContain("if: github.ref == 'refs/heads/main'");
   expect(workflow).toContain('environment: production');
   expect(workflow).toContain('group: crm-production-deploy');
@@ -422,6 +435,7 @@ test('classifies first install, rerun, and published-version upgrades safely', (
   for (const [installation, registration] of [
     [dashboardInstallation, dashboardRegistration],
     [historyInstallation, historyRegistration],
+    [searchHotfixInstallation, searchHotfixRegistration],
   ]) {
     expect(
       classifyDeploymentState({
@@ -596,7 +610,7 @@ test('accepts only the exact failed v0.3.0 recovery pair', () => {
   }
 });
 
-test('verifies the v0.4.2 runtime without exporting the private TARBALL app', () => {
+test('verifies the v0.5.0 runtime and intelligence contracts without exporting the private TARBALL app', () => {
   expect(verifier).not.toContain('exportApplication');
   expect(verifier).not.toContain('assertManifest');
   expect(verifier).not.toContain('metadata.exportApplication');
@@ -608,15 +622,21 @@ test('verifies the v0.4.2 runtime without exporting the private TARBALL app', ()
   expect(verifier).toContain("field.type !== 'TEXT'");
   expect(verifier).toContain('field.isNullable !== true');
   expect(verifier).toContain('field.isUIEditable !== false');
-  expect(verifier).toContain('application.frontComponents.length !== 2');
+  expect(verifier).toContain('application.frontComponents.length !== 3');
   expect(verifier).toContain(
     "workspaceFrontComponent.name !== '13F workspace'",
   );
   expect(verifier).toContain(
     "companyFrontComponent.name !== 'Company 13F holdings'",
   );
-  expect(verifier).toContain('application.commandMenuItems.length !== 1');
-  expect(verifier).toContain("command.label !== 'View 13F holdings'");
+  expect(verifier).toContain(
+    "openListFrontComponent.name !== 'Open 13F list'",
+  );
+  expect(verifier).toContain('application.commandMenuItems.length !== 2');
+  expect(verifier).toContain(
+    "companyCommand.label !== 'View 13F holdings'",
+  );
+  expect(verifier).toContain("browseCommand.label !== 'Browse 13F list'");
   expect(verifier).toContain('application.logicFunctions.length !== 1');
   expect(verifier).toContain("logicFunction.name !== 'thirteen-f-query'");
   expect(verifier).toContain('application.applicationVariables.length');
@@ -625,6 +645,10 @@ test('verifies the v0.4.2 runtime without exporting the private TARBALL app', ()
   expect(verifier).toContain("pageLayout.type !== 'STANDALONE_PAGE'");
   expect(verifier).toContain("pageTab.title !== '13F'");
   expect(verifier).toContain("pageWidget.title !== '13F'");
+  expect(verifier).toContain("companyPageTab.title !== '13F'");
+  expect(verifier).toContain(
+    "companyPageWidget.title !== '13F holdings and outreach'",
+  );
   expect(verifier).toContain('conditionalAvailabilityExpression');
   expect(verifier).toContain('someDefined(selectedRecords');
   expect(verifier).toContain(
@@ -634,6 +658,10 @@ test('verifies the v0.4.2 runtime without exporting the private TARBALL app', ()
   expect(verifier).toContain("role.label !== 'Corgi 13F server role'");
   expect(verifier).toContain('role.objectPermissions.length !== 0');
   expect(verifier).toContain('role.permissionFlags.length !== 0');
+  expect(verifier).toContain("action: 'targetHolders'");
+  expect(verifier).toContain("action: 'firmTargets'");
+  expect(verifier).toContain("'outreach/company-summaries'");
+  expect(verifier).toContain("targetTicker: 'CHYG'");
   expect(verifier).not.toContain('UPLOAD_FILE');
 });
 
