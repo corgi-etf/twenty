@@ -537,21 +537,6 @@ const verifyOnce = async () => {
           }
         }
       }
-      companyRecordPageLayouts: getPageLayouts(pageLayoutType: RECORD_PAGE) {
-        id universalIdentifier applicationId name type
-        tabs {
-          id universalIdentifier applicationId title
-          widgets {
-            id universalIdentifier applicationId title type
-            configuration {
-              __typename
-              ... on FrontComponentConfiguration {
-                configurationType frontComponentId
-              }
-            }
-          }
-        }
-      }
       navigationMenuItems {
         id applicationId pageLayoutId type name
       }
@@ -571,7 +556,30 @@ const verifyOnce = async () => {
     },
   });
 
+  const companyRecordPageLayoutsData = await graphql({
+    operationName: 'VerifyCorgiThirteenFCompanyRecordPageLayouts',
+    query: `query VerifyCorgiThirteenFCompanyRecordPageLayouts {
+      currentWorkspace { id displayName }
+      companyRecordPageLayouts: getPageLayouts(pageLayoutType: RECORD_PAGE) {
+        id universalIdentifier applicationId name type
+        tabs {
+          id universalIdentifier applicationId title
+          widgets {
+            id universalIdentifier applicationId title type
+            configuration {
+              __typename
+              ... on FrontComponentConfiguration {
+                configurationType frontComponentId
+              }
+            }
+          }
+        }
+      }
+    }`,
+  });
+
   assertTenant(metadata.currentWorkspace);
+  assertTenant(companyRecordPageLayoutsData.currentWorkspace);
 
   const companyObject = exactlyOne(
     metadata.companyObjects?.edges?.map(({ node }) => node),
@@ -641,9 +649,10 @@ const verifyOnce = async () => {
     throw new Error('Corgi 13F runtime page layout is incorrect');
   }
 
-  const companyPageTabs = metadata.companyRecordPageLayouts.flatMap(
-    ({ tabs }) => tabs,
-  );
+  const companyPageTabs =
+    companyRecordPageLayoutsData.companyRecordPageLayouts.flatMap(
+      ({ tabs }) => tabs,
+    );
   const companyPageTab = exactlyOne(
     companyPageTabs,
     ({ universalIdentifier }) => universalIdentifier === COMPANY_PAGE_TAB_ID,

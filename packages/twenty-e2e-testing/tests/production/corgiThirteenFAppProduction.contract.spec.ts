@@ -799,6 +799,23 @@ test('verifies the v0.7.0 runtime and intelligence contracts without exporting t
   expect(verifier).not.toContain('UPLOAD_FILE');
 });
 
+test('keeps each metadata verification query to one call per root resolver', () => {
+  const verificationQueries = [
+    ...verifier.matchAll(
+      /operationName: '(VerifyCorgiThirteenF[^']+)'[\s\S]*?query: `([\s\S]*?)`/g,
+    ),
+  ].map(([, operationName, query]) => ({ operationName, query }));
+
+  expect(verificationQueries.length).toBeGreaterThan(0);
+  expect(
+    verificationQueries
+      .filter(
+        ({ query }) => (query.match(/\bgetPageLayouts\s*\(/g) ?? []).length > 1,
+      )
+      .map(({ operationName }) => operationName),
+  ).toEqual([]);
+});
+
 test('configures and verifies all application variables without exposing the secret', () => {
   expect(workflow).toContain(
     'CORGI_THIRTEEN_F_API_READ_TOKEN: ${{ secrets.CORGI_THIRTEEN_F_API_READ_TOKEN }}',
@@ -877,7 +894,7 @@ test('uses only metadata operations supported by the pinned Twenty schema', () =
       ([, document]) => document,
     ),
   );
-  expect(documents).toHaveLength(7);
+  expect(documents).toHaveLength(8);
   const schema = buildSchema(metadataSchema);
   for (const document of documents) {
     expect(
