@@ -1386,6 +1386,7 @@ __metadata:
     oxlint: "npm:^0.16.0"
     react: "npm:^19.0.0"
     react-dom: "npm:^19.0.0"
+    twenty-client-sdk: "npm:2.31.0"
     twenty-sdk: "npm:2.31.0"
     typescript: "npm:^5.9.3"
     vite-tsconfig-paths: "npm:^4.2.1"
