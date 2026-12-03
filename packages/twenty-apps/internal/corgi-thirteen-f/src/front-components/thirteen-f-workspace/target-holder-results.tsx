@@ -1,9 +1,19 @@
+import { useEffect, useMemo, useState } from 'react';
+
 import {
   formatCount,
   formatDate,
   formatMoney,
   formatPercent,
 } from 'src/front-components/thirteen-f-workspace/format';
+import { TargetMatchFilterToolbar } from 'src/front-components/thirteen-f-workspace/target-match-filter-toolbar';
+import {
+  DEFAULT_TARGET_MATCH_FILTERS,
+  DEFAULT_TARGET_MATCH_SORT,
+  deriveTargetMatchFilterOptions,
+  filterAndSortTargetMatches,
+  peerExposurePercent,
+} from 'src/front-components/thirteen-f-workspace/target-match-filter-sort';
 import { TargetMappedAssets } from 'src/front-components/thirteen-f-workspace/target-mapped-assets';
 import type {
   CompanyOutreachSummary,
@@ -56,6 +66,30 @@ const STYLES = {
     font: 'inherit',
     fontWeight: 650,
     textAlign: 'left',
+  },
+  sectionHeading: { margin: 0, color: '#141414', fontSize: 15 },
+  empty: {
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+    gap: 8,
+    padding: 18,
+    border: '1px dashed #D0D5DD',
+    borderRadius: 10,
+    color: '#475467',
+    background: '#F8FAFC',
+  },
+  resetButton: {
+    minHeight: 34,
+    padding: '6px 10px',
+    border: '1px solid #D0D5DD',
+    borderRadius: 7,
+    background: '#FFFFFF',
+    color: '#344054',
+    cursor: 'pointer',
+    font: 'inherit',
+    fontSize: 12,
+    fontWeight: 650,
   },
 } as const;
 
@@ -246,211 +280,269 @@ export const TargetHolderResults = ({
 }: {
   intelligence: TargetIntelligence;
   onOpenCompany(companyId: string): void;
-}) => (
-  <section
-    style={STYLES.stack}
-    aria-label={`${intelligence.targetTicker} target holders`}
-  >
-    <div>
-      <h2 style={STYLES.title}>
-        {intelligence.targetTicker} mapped-asset holders
-      </h2>
-      <div style={STYLES.muted}>
-        Firms are matched by mapped peer funds, reference assets, portfolio
-        constituents, or the Corgi fund itself. Mapped exposure is the sum of
-        known source portfolio percentages, not a similarity score.
-      </div>
-    </div>
-    <div style={STYLES.summaryGrid}>
-      <div style={STYLES.metric}>
-        <strong>Peer-fund firms contacted</strong>
-        <div style={STYLES.metricValue}>
-          {formatRate(
-            intelligence.peerFundContactedFirmCount,
-            intelligence.peerFundOutreachProfiledFirmCount,
-          )}
-        </div>
+}) => {
+  const [filters, setFilters] = useState(DEFAULT_TARGET_MATCH_FILTERS);
+  const [sort, setSort] = useState(DEFAULT_TARGET_MATCH_SORT);
+  const options = useMemo(
+    () => deriveTargetMatchFilterOptions(intelligence.matches),
+    [intelligence.matches],
+  );
+  const filteredMatches = useMemo(
+    () => filterAndSortTargetMatches(intelligence.matches, filters, sort),
+    [filters, intelligence.matches, sort],
+  );
+  const resetView = () => {
+    setFilters(DEFAULT_TARGET_MATCH_FILTERS);
+    setSort(DEFAULT_TARGET_MATCH_SORT);
+  };
+
+  useEffect(resetView, [intelligence.targetTicker]);
+
+  return (
+    <section
+      style={STYLES.stack}
+      aria-label={`${intelligence.targetTicker} target holders`}
+    >
+      <div>
+        <h2 style={STYLES.title}>
+          {intelligence.targetTicker} mapped-asset holders
+        </h2>
         <div style={STYLES.muted}>
-          contacted among peer-fund firms with available outreach profiles ·{' '}
-          {formatCount(intelligence.peerFundContactedFirmCount)} of{' '}
-          {formatCount(intelligence.peerFundOutreachProfiledFirmCount)}
-        </div>
-        <div style={STYLES.muted}>
-          {intelligence.peerFundOutreachUnavailableFirmCount > 0
-            ? `${formatCount(intelligence.peerFundOutreachUnavailableFirmCount)} of ${formatCount(intelligence.peerFundLinkedFirmCount)} peer-fund linked firms unavailable`
-            : `Outreach available for all ${formatCount(intelligence.peerFundLinkedFirmCount)} peer-fund linked firms`}
-        </div>
-        <div style={STYLES.muted}>
-          {formatCount(intelligence.peerFundFirmCount)} peer-fund matching firms{' '}
-          · {formatCount(intelligence.peerFundUnmappedFirmCount)} unmapped
+          Firms are matched by mapped peer funds, reference assets, portfolio
+          constituents, or the Corgi fund itself. Mapped exposure is the sum of
+          known source portfolio percentages, not a similarity score.
         </div>
       </div>
-      <div style={STYLES.metric}>
-        <strong>Peer-fund coverage context</strong>
-        <div style={STYLES.metricValue}>
-          {formatRate(
-            intelligence.peerFundContactedFirmCount,
-            intelligence.peerFundFirmCount,
-          )}
-        </div>
+      <div>
+        <h3 style={STYLES.sectionHeading}>Full result-set summary</h3>
         <div style={STYLES.muted}>
-          peer-fund known lower bound across all peer-fund matching firms ·{' '}
-          {formatCount(intelligence.peerFundContactedFirmCount)} of{' '}
-          {formatCount(intelligence.peerFundFirmCount)}
+          Peer-fund and all-mapped coverage metrics use all{' '}
+          {formatCount(intelligence.totalCount)} matching firms and do not
+          change when table filters are applied.
         </div>
       </div>
-      <div style={STYLES.metric}>
-        <strong>All mapped-asset firms contacted</strong>
-        <div style={STYLES.metricValue}>
-          {formatRate(
-            intelligence.contactedLinkedCount,
-            intelligence.outreachProfiledCompanyCount,
-          )}
+      <div style={STYLES.summaryGrid}>
+        <div style={STYLES.metric}>
+          <strong>Peer-fund firms contacted</strong>
+          <div style={STYLES.metricValue}>
+            {formatRate(
+              intelligence.peerFundContactedFirmCount,
+              intelligence.peerFundOutreachProfiledFirmCount,
+            )}
+          </div>
+          <div style={STYLES.muted}>
+            contacted among peer-fund firms with available outreach profiles ·{' '}
+            {formatCount(intelligence.peerFundContactedFirmCount)} of{' '}
+            {formatCount(intelligence.peerFundOutreachProfiledFirmCount)}
+          </div>
+          <div style={STYLES.muted}>
+            {intelligence.peerFundOutreachUnavailableFirmCount > 0
+              ? `${formatCount(intelligence.peerFundOutreachUnavailableFirmCount)} of ${formatCount(intelligence.peerFundLinkedFirmCount)} peer-fund linked firms unavailable`
+              : `Outreach available for all ${formatCount(intelligence.peerFundLinkedFirmCount)} peer-fund linked firms`}
+          </div>
+          <div style={STYLES.muted}>
+            {formatCount(intelligence.peerFundFirmCount)} peer-fund matching
+            firms · {formatCount(intelligence.peerFundUnmappedFirmCount)}{' '}
+            unmapped
+          </div>
         </div>
-        <div style={STYLES.muted}>
-          contacted among all mapped-asset firms with available outreach{' '}
-          profiles · {formatCount(intelligence.contactedLinkedCount)} of{' '}
-          {formatCount(intelligence.outreachProfiledCompanyCount)}
+        <div style={STYLES.metric}>
+          <strong>Peer-fund coverage context</strong>
+          <div style={STYLES.metricValue}>
+            {formatRate(
+              intelligence.peerFundContactedFirmCount,
+              intelligence.peerFundFirmCount,
+            )}
+          </div>
+          <div style={STYLES.muted}>
+            peer-fund known lower bound across all peer-fund matching firms ·{' '}
+            {formatCount(intelligence.peerFundContactedFirmCount)} of{' '}
+            {formatCount(intelligence.peerFundFirmCount)}
+          </div>
         </div>
-        <div style={STYLES.muted}>
-          {intelligence.outreachUnavailableCompanyCount > 0
-            ? `${formatCount(intelligence.outreachUnavailableCompanyCount)} of ${formatCount(intelligence.linkedCompanyCount)} all-mapped linked companies unavailable`
-            : `Outreach available for all ${formatCount(intelligence.linkedCompanyCount)} all-mapped linked companies`}
+        <div style={STYLES.metric}>
+          <strong>All mapped-asset firms contacted</strong>
+          <div style={STYLES.metricValue}>
+            {formatRate(
+              intelligence.contactedLinkedCount,
+              intelligence.outreachProfiledCompanyCount,
+            )}
+          </div>
+          <div style={STYLES.muted}>
+            contacted among all mapped-asset firms with available outreach{' '}
+            profiles · {formatCount(intelligence.contactedLinkedCount)} of{' '}
+            {formatCount(intelligence.outreachProfiledCompanyCount)}
+          </div>
+          <div style={STYLES.muted}>
+            {intelligence.outreachUnavailableCompanyCount > 0
+              ? `${formatCount(intelligence.outreachUnavailableCompanyCount)} of ${formatCount(intelligence.linkedCompanyCount)} all-mapped linked companies unavailable`
+              : `Outreach available for all ${formatCount(intelligence.linkedCompanyCount)} all-mapped linked companies`}
+          </div>
+        </div>
+        <div style={STYLES.metric}>
+          <strong>All mapped-asset coverage context</strong>
+          <div style={STYLES.metricValue}>
+            {formatRate(
+              intelligence.contactedLinkedCount,
+              intelligence.totalCount,
+            )}
+          </div>
+          <div style={STYLES.muted}>
+            all mapped-asset known lower bound across all matching firms ·{' '}
+            {formatCount(intelligence.contactedLinkedCount)} of{' '}
+            {formatCount(intelligence.totalCount)}
+          </div>
+        </div>
+        <TargetHolderAggregateSummary intelligence={intelligence} />
+        <div style={STYLES.metric}>
+          <div style={STYLES.metricValue}>
+            {formatCount(intelligence.unmappedFirmCount)}
+          </div>
+          <div style={STYLES.muted}>
+            {formatCount(intelligence.unmappedFirmCount)}{' '}
+            {intelligence.unmappedFirmCount === 1
+              ? 'unmapped firm'
+              : 'unmapped firms'}{' '}
+            without a CRM company link
+          </div>
         </div>
       </div>
-      <div style={STYLES.metric}>
-        <strong>All mapped-asset coverage context</strong>
-        <div style={STYLES.metricValue}>
-          {formatRate(
-            intelligence.contactedLinkedCount,
-            intelligence.totalCount,
-          )}
+      <TargetMatchFilterToolbar
+        filters={filters}
+        sort={sort}
+        options={options}
+        filteredCount={filteredMatches.length}
+        totalCount={intelligence.matches.length}
+        onFiltersChange={setFilters}
+        onSortChange={setSort}
+        onReset={resetView}
+      />
+      {filteredMatches.length === 0 ? (
+        <div style={STYLES.empty} role="status">
+          <strong>No matching firms meet these filters.</strong>
+          <span>Adjust the ranges or reset the filtered table.</span>
+          <button type="button" style={STYLES.resetButton} onClick={resetView}>
+            Reset filters and sorting
+          </button>
         </div>
-        <div style={STYLES.muted}>
-          all mapped-asset known lower bound across all matching firms ·{' '}
-          {formatCount(intelligence.contactedLinkedCount)} of{' '}
-          {formatCount(intelligence.totalCount)}
-        </div>
-      </div>
-      <TargetHolderAggregateSummary intelligence={intelligence} />
-      <div style={STYLES.metric}>
-        <div style={STYLES.metricValue}>
-          {formatCount(intelligence.unmappedFirmCount)}
-        </div>
-        <div style={STYLES.muted}>
-          {formatCount(intelligence.unmappedFirmCount)}{' '}
-          {intelligence.unmappedFirmCount === 1
-            ? 'unmapped firm'
-            : 'unmapped firms'}{' '}
-          without a CRM company link
-        </div>
-      </div>
-    </div>
-    <div style={STYLES.tableWrap}>
-      <table
-        style={STYLES.table}
-        aria-label={`${intelligence.targetTicker} matching firms`}
-      >
-        <thead>
-          <tr>
-            <th scope="col" style={STYLES.th}>
-              Firm
-            </th>
-            <th scope="col" style={STYLES.th}>
-              Mapped assets
-            </th>
-            <th scope="col" style={STYLES.th}>
-              Mapped exposure
-            </th>
-            <th scope="col" style={STYLES.th}>
-              Portfolio
-            </th>
-            <th scope="col" style={STYLES.th}>
-              Company size
-            </th>
-            <th scope="col" style={STYLES.th}>
-              Contact history
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {intelligence.matches.map(({ match, outreach }) => (
-            <tr key={match.firmId}>
-              <td style={STYLES.td}>
-                {match.crmCompanyId ? (
-                  <button
-                    type="button"
-                    style={STYLES.button}
-                    onClick={() => onOpenCompany(match.crmCompanyId!)}
-                  >
-                    {match.legalName}
-                  </button>
-                ) : (
-                  match.legalName
-                )}
-                <div style={STYLES.muted}>
-                  {match.cik ? `CIK ${match.cik}` : 'CIK unavailable'} ·{' '}
-                  {formatDate(match.asOfDate)} ·{' '}
-                  {match.coverage ?? 'Coverage unavailable'}
-                </div>
-              </td>
-              <td style={STYLES.td}>
-                <TargetMappedAssets target={match} />
-                <div style={STYLES.muted}>
-                  {formatCount(match.distinctComparableAssets)} distinct mapped{' '}
-                  assets
-                </div>
-              </td>
-              <td style={STYLES.td}>
-                {formatPercent(match.comparableExposurePercent)}
-              </td>
-              <td style={STYLES.td}>
-                {formatMoney(match.totalReportedValue)}
-                <div style={STYLES.muted}>
-                  {formatCount(match.positionCount)} positions
-                </div>
-              </td>
-              <td style={STYLES.td}>
-                {Array.isArray(
-                  companySize(outreach, Boolean(match.crmCompanyId)),
-                )
-                  ? (
-                      companySize(
-                        outreach,
-                        Boolean(match.crmCompanyId),
-                      ) as string[]
-                    ).map((value) => <div key={value}>{value}</div>)
-                  : companySize(outreach, Boolean(match.crmCompanyId))}
-              </td>
-              <td style={STYLES.td}>
-                {outreach ? (
-                  <>
-                    <div>
-                      {outreach.contacted
-                        ? `Last contacted ${formatDate(outreach.lastContactedAt)}`
-                        : 'Not contacted'}
-                    </div>
+      ) : (
+        <div style={STYLES.tableWrap}>
+          <table
+            style={STYLES.table}
+            aria-label={`${intelligence.targetTicker} matching firms`}
+          >
+            <thead>
+              <tr>
+                <th scope="col" style={STYLES.th}>
+                  Firm
+                </th>
+                <th scope="col" style={STYLES.th}>
+                  Mapped assets
+                </th>
+                <th scope="col" style={STYLES.th}>
+                  Peer exposure
+                </th>
+                <th scope="col" style={STYLES.th}>
+                  Mapped exposure
+                </th>
+                <th scope="col" style={STYLES.th}>
+                  Portfolio
+                </th>
+                <th scope="col" style={STYLES.th}>
+                  Company size
+                </th>
+                <th scope="col" style={STYLES.th}>
+                  Contact history
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredMatches.map(({ match, outreach }) => (
+                <tr key={match.firmId}>
+                  <td style={STYLES.td}>
+                    {match.crmCompanyId ? (
+                      <button
+                        type="button"
+                        style={STYLES.button}
+                        onClick={() => onOpenCompany(match.crmCompanyId!)}
+                      >
+                        {match.legalName}
+                      </button>
+                    ) : (
+                      match.legalName
+                    )}
                     <div style={STYLES.muted}>
-                      Internal {outreach.internalCount} · External{' '}
-                      {outreach.externalCount} · Unassigned{' '}
-                      {outreach.unassignedCount}
+                      {match.cik ? `CIK ${match.cik}` : 'CIK unavailable'} ·{' '}
+                      {formatDate(match.asOfDate)} ·{' '}
+                      {match.coverage ?? 'Coverage unavailable'}
                     </div>
-                    <div style={STYLES.muted}>{methods(outreach)}</div>
-                  </>
-                ) : match.crmCompanyId ? (
-                  <span style={STYLES.muted}>
-                    Outreach and company profile unavailable
-                  </span>
-                ) : (
-                  <span style={STYLES.muted}>
-                    Unknown — firm is not mapped to CRM
-                  </span>
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  </section>
-);
+                  </td>
+                  <td style={STYLES.td}>
+                    <TargetMappedAssets target={match} />
+                    <div style={STYLES.muted}>
+                      {formatCount(match.distinctComparableAssets)} distinct
+                      mapped assets
+                    </div>
+                  </td>
+                  <td style={STYLES.td}>
+                    {formatPercent(
+                      peerExposurePercent(match) === null
+                        ? null
+                        : String(peerExposurePercent(match)),
+                    )}
+                  </td>
+                  <td style={STYLES.td}>
+                    {formatPercent(match.comparableExposurePercent)}
+                  </td>
+                  <td style={STYLES.td}>
+                    {formatMoney(match.totalReportedValue)}
+                    <div style={STYLES.muted}>
+                      {formatCount(match.positionCount)} positions
+                    </div>
+                  </td>
+                  <td style={STYLES.td}>
+                    {Array.isArray(
+                      companySize(outreach, Boolean(match.crmCompanyId)),
+                    )
+                      ? (
+                          companySize(
+                            outreach,
+                            Boolean(match.crmCompanyId),
+                          ) as string[]
+                        ).map((value) => <div key={value}>{value}</div>)
+                      : companySize(outreach, Boolean(match.crmCompanyId))}
+                  </td>
+                  <td style={STYLES.td}>
+                    {outreach ? (
+                      <>
+                        <div>
+                          {outreach.contacted
+                            ? `Last contacted ${formatDate(outreach.lastContactedAt)}`
+                            : 'Not contacted'}
+                        </div>
+                        <div style={STYLES.muted}>
+                          Internal {outreach.internalCount} · External{' '}
+                          {outreach.externalCount} · Unassigned{' '}
+                          {outreach.unassignedCount}
+                        </div>
+                        <div style={STYLES.muted}>{methods(outreach)}</div>
+                      </>
+                    ) : match.crmCompanyId ? (
+                      <span style={STYLES.muted}>
+                        Outreach and company profile unavailable
+                      </span>
+                    ) : (
+                      <span style={STYLES.muted}>
+                        Unknown — firm is not mapped to CRM
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+};

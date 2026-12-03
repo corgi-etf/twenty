@@ -88,6 +88,42 @@ const clickNativeFrontComponentButton = async (
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
 };
 
+const fillNativeFrontComponentInput = async (
+  page: Page,
+  input: Locator,
+  value: string,
+): Promise<void> => {
+  await expect(input).toBeVisible();
+  const nativeState = await input.evaluate((element) => ({
+    disabled:
+      element instanceof HTMLInputElement ? element.disabled : undefined,
+    ownAriaDisabled: element.getAttribute('aria-disabled'),
+    pointerEvents: globalThis.getComputedStyle(element).pointerEvents,
+    tagName: element.tagName,
+  }));
+
+  expect(nativeState).toEqual({
+    disabled: false,
+    ownAriaDisabled: null,
+    pointerEvents: 'auto',
+    tagName: 'INPUT',
+  });
+
+  await input.evaluate((element) =>
+    element.scrollIntoView({ block: 'center', inline: 'center' }),
+  );
+  const box = await input.boundingBox();
+  expect(box).not.toBeNull();
+  if (!box) throw new Error('FrontComponent input has no rendered bounds');
+
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await page.keyboard.press(
+    process.platform === 'darwin' ? 'Meta+A' : 'Control+A',
+  );
+  if (value) await page.keyboard.type(value);
+  await expect.poll(() => input.inputValue()).toBe(value);
+};
+
 const readButtonLabel = async (button: Locator): Promise<string> => {
   const label = (await button.textContent())?.trim();
 
@@ -273,7 +309,7 @@ test('renders and navigates the native 13F page without a FrontComponent runtime
   });
 
   const searchInput = page.locator('input[aria-label="Search 13F data"]');
-  await searchInput.fill('ITA');
+  await fillNativeFrontComponentInput(page, searchInput, 'ITA');
   await expect(
     page.getByRole('heading', { name: /^Securities \(\d+\)$/ }),
   ).toBeVisible({ timeout: 30_000 });
@@ -282,7 +318,7 @@ test('renders and navigates the native 13F page without a FrontComponent runtime
   ).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
 
-  await searchInput.fill('');
+  await fillNativeFrontComponentInput(page, searchInput, '');
   await expect(page.getByRole('region', { name: '13F firms' })).toBeVisible({
     timeout: 30_000,
   });
@@ -335,7 +371,7 @@ test('renders and navigates the native 13F page without a FrontComponent runtime
   });
   const targetSearchInput = page.locator('input[aria-label="Search 13F data"]');
   await expect(targetSearchInput).toBeVisible({ timeout: 30_000 });
-  await targetSearchInput.fill(TARGET_TICKER);
+  await fillNativeFrontComponentInput(page, targetSearchInput, TARGET_TICKER);
 
   const targetHolders = page.getByRole('region', {
     name: `${TARGET_TICKER} target holders`,
@@ -378,6 +414,53 @@ test('renders and navigates the native 13F page without a FrontComponent runtime
       targetHolders.getByText(summary, { exact: true }),
     ).toBeVisible();
   }
+  await expect(
+    targetHolders.getByRole('heading', {
+      name: 'Full result-set summary',
+      exact: true,
+    }),
+  ).toBeVisible();
+  const filterToolbar = targetHolders.getByRole('region', {
+    name: 'Filter and sort matching firms',
+  });
+  await expect(filterToolbar).toBeVisible();
+  for (const label of [
+    'Outreach status',
+    'CRM mapping',
+    'Mapped asset or fund ticker',
+    'Relationship type',
+    'Contact method',
+    'Minimum peer exposure percent',
+    'Maximum peer exposure percent',
+    'Minimum mapped exposure percent',
+    'Maximum mapped exposure percent',
+    'Minimum portfolio value',
+    'Maximum portfolio value',
+    'Minimum AUM',
+    'Maximum AUM',
+    'Minimum positions',
+    'Maximum positions',
+    'Minimum total contacts',
+    'Maximum total contacts',
+    'Last contacted from',
+    'Last contacted to',
+  ]) {
+    await expect(
+      filterToolbar.getByLabel(label, { exact: true }),
+    ).toBeVisible();
+  }
+  await expect(
+    filterToolbar.getByLabel('Sort matching firms by', { exact: true }),
+  ).toHaveValue('peer_exposure');
+  await expect(
+    filterToolbar.getByRole('button', {
+      name: 'Sort direction: descending',
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    filterToolbar.getByText(/^Showing \d+ of \d+ firms$/),
+  ).toBeVisible();
 
   const matchingFirms = targetHolders.getByRole('table', {
     name: `${TARGET_TICKER} matching firms`,
@@ -389,6 +472,7 @@ test('renders and navigates the native 13F page without a FrontComponent runtime
   for (const column of [
     'Firm',
     'Mapped assets',
+    'Peer exposure',
     'Mapped exposure',
     'Portfolio',
     'Company size',
@@ -446,6 +530,27 @@ test('renders and navigates the native 13F page without a FrontComponent runtime
     name: 'Relevant Corgi target funds',
   });
   await expect(relevantFunds).toBeVisible();
+  for (const label of [
+    'Filter by Corgi fund ticker',
+    'Filter by relationship type',
+    'Sort relevant funds by',
+  ]) {
+    await expect(
+      companyIntelligence.getByLabel(label, { exact: true }),
+    ).toBeVisible();
+  }
+  await expect(
+    companyIntelligence.getByRole('button', {
+      name: 'Relevant fund sort direction: descending',
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    relevantFunds.getByRole('columnheader', {
+      name: 'Peer exposure',
+      exact: true,
+    }),
+  ).toBeVisible();
   await expect(
     relevantFunds.getByText(TARGET_TICKER, { exact: true }),
   ).toBeVisible();

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { defineFrontComponent } from 'twenty-sdk/define';
 import { useRecordId } from 'twenty-sdk/front-component';
 
@@ -14,6 +14,16 @@ import {
 import { latestAvailableFirmPeriod } from 'src/front-components/thirteen-f-workspace/periods';
 import { parseFirmTargets } from 'src/front-components/thirteen-f-workspace/target-mapping-contract';
 import { TargetMappedAssets } from 'src/front-components/thirteen-f-workspace/target-mapped-assets';
+import {
+  DEFAULT_COMPANY_FUND_FILTERS,
+  DEFAULT_COMPANY_FUND_SORT,
+  deriveCompanyFundFilterOptions,
+  filterAndSortCompanyFunds,
+  peerExposurePercent,
+  type CompanyFundFilters,
+  type CompanyFundSort,
+  type CompanyFundSortField,
+} from 'src/front-components/thirteen-f-workspace/target-match-filter-sort';
 import type {
   CompanyOutreachSummary,
   CompanySummary,
@@ -94,6 +104,47 @@ const STYLES = {
     borderBottom: '1px solid #E4E7EC',
     verticalAlign: 'top',
   },
+  controls: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    alignItems: 'end',
+    gap: 8,
+    padding: 10,
+    border: '1px solid #E4E7EC',
+    borderRadius: 8,
+    background: '#F8FAFC',
+  },
+  label: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 4,
+    minWidth: 150,
+    color: '#475467',
+    fontSize: 11,
+    fontWeight: 600,
+  },
+  input: {
+    minHeight: 32,
+    padding: '5px 7px',
+    border: '1px solid #D0D5DD',
+    borderRadius: 6,
+    background: '#FFFFFF',
+    color: '#141414',
+    font: 'inherit',
+    fontWeight: 400,
+  },
+  button: {
+    minHeight: 32,
+    padding: '5px 9px',
+    border: '1px solid #D0D5DD',
+    borderRadius: 6,
+    background: '#FFFFFF',
+    color: '#344054',
+    cursor: 'pointer',
+    font: 'inherit',
+    fontSize: 11,
+    fontWeight: 650,
+  },
 } as const;
 
 const methodSummary = (outreach: CompanyOutreachSummary) => {
@@ -145,107 +196,274 @@ export const createCompanyThirteenFRequestTracker = () => {
   };
 };
 
+const RELATIONSHIP_LABELS = {
+  PEER_FUND: 'Peer fund',
+  REFERENCE_ASSET: 'Reference asset',
+  PORTFOLIO_CONSTITUENT: 'Portfolio constituent',
+  SELF_FUND: 'Self',
+} as const;
+
+const CompanyFundControls = ({
+  filters,
+  sort,
+  targetTickers,
+  relationships,
+  filteredCount,
+  totalCount,
+  onFiltersChange,
+  onSortChange,
+  onReset,
+}: {
+  filters: CompanyFundFilters;
+  sort: CompanyFundSort;
+  targetTickers: string[];
+  relationships: CompanyFundFilters['relationships'];
+  filteredCount: number;
+  totalCount: number;
+  onFiltersChange(filters: CompanyFundFilters): void;
+  onSortChange(sort: CompanyFundSort): void;
+  onReset(): void;
+}) => (
+  <div style={STYLES.controls} aria-label="Filter and sort relevant funds">
+    <div style={STYLES.muted} aria-live="polite">
+      Showing {filteredCount} of {totalCount} relevant funds
+    </div>
+    <label style={STYLES.label}>
+      <span>Corgi fund ticker</span>
+      <select
+        aria-label="Filter by Corgi fund ticker"
+        value={filters.targetTickers[0] ?? ''}
+        onChange={(event) =>
+          onFiltersChange({
+            ...filters,
+            targetTickers: event.target.value ? [event.target.value] : [],
+          })
+        }
+        style={STYLES.input}
+      >
+        <option value="">All Corgi funds</option>
+        {targetTickers.map((ticker) => (
+          <option key={ticker} value={ticker}>
+            {ticker}
+          </option>
+        ))}
+      </select>
+    </label>
+    <label style={STYLES.label}>
+      <span>Relationship type</span>
+      <select
+        aria-label="Filter by relationship type"
+        value={filters.relationships[0] ?? ''}
+        onChange={(event) =>
+          onFiltersChange({
+            ...filters,
+            relationships: event.target.value
+              ? [
+                  event.target
+                    .value as CompanyFundFilters['relationships'][number],
+                ]
+              : [],
+          })
+        }
+        style={STYLES.input}
+      >
+        <option value="">All relationships</option>
+        {relationships.map((relationship) => (
+          <option key={relationship} value={relationship}>
+            {RELATIONSHIP_LABELS[relationship]}
+          </option>
+        ))}
+      </select>
+    </label>
+    <label style={STYLES.label}>
+      <span>Sort relevant funds by</span>
+      <select
+        aria-label="Sort relevant funds by"
+        value={sort.field}
+        onChange={(event) =>
+          onSortChange({
+            ...sort,
+            field: event.target.value as CompanyFundSortField,
+          })
+        }
+        style={STYLES.input}
+      >
+        <option value="mapped_exposure">Mapped exposure</option>
+        <option value="peer_exposure">Peer exposure</option>
+        <option value="target_ticker">Corgi fund ticker</option>
+      </select>
+    </label>
+    <button
+      type="button"
+      style={STYLES.button}
+      aria-label={`Relevant fund sort direction: ${sort.direction === 'desc' ? 'descending' : 'ascending'}`}
+      onClick={() =>
+        onSortChange({
+          ...sort,
+          direction: sort.direction === 'desc' ? 'asc' : 'desc',
+        })
+      }
+    >
+      {sort.direction === 'desc' ? 'Descending' : 'Ascending'}
+    </button>
+    <button type="button" style={STYLES.button} onClick={onReset}>
+      Reset fund view
+    </button>
+  </div>
+);
+
 export const CompanyThirteenFContext = ({
   outreach,
   targets,
 }: {
   outreach: CompanyOutreachSummary | null;
   targets: FirmTargetSummary[];
-}) => (
-  <section style={STYLES.context} aria-label="Company 13F intelligence">
-    <div style={STYLES.summaryGrid}>
-      <div style={STYLES.card}>
-        <strong>Company size</strong>
-        {outreach ? (
-          <>
-            <div>{outreach.profile.firmType ?? 'Firm type unavailable'}</div>
-            <div>AUM {outreach.profile.assetsUnderManagement ?? '—'}</div>
-            <div>{outreach.profile.employees ?? '—'} employees</div>
-            <div>{outreach.profile.totalAccounts ?? '—'} accounts</div>
-            <div>
-              {outreach.profile.investmentAdviserRepresentatives ?? '—'} IARs
+}) => {
+  const [fundFilters, setFundFilters] = useState(DEFAULT_COMPANY_FUND_FILTERS);
+  const [fundSort, setFundSort] = useState(DEFAULT_COMPANY_FUND_SORT);
+  const options = useMemo(
+    () => deriveCompanyFundFilterOptions(targets),
+    [targets],
+  );
+  const filteredTargets = useMemo(
+    () => filterAndSortCompanyFunds(targets, fundFilters, fundSort),
+    [fundFilters, fundSort, targets],
+  );
+  const resetFundView = () => {
+    setFundFilters(DEFAULT_COMPANY_FUND_FILTERS);
+    setFundSort(DEFAULT_COMPANY_FUND_SORT);
+  };
+
+  return (
+    <section style={STYLES.context} aria-label="Company 13F intelligence">
+      <div style={STYLES.summaryGrid}>
+        <div style={STYLES.card}>
+          <strong>Company size</strong>
+          {outreach ? (
+            <>
+              <div>{outreach.profile.firmType ?? 'Firm type unavailable'}</div>
+              <div>AUM {outreach.profile.assetsUnderManagement ?? '—'}</div>
+              <div>{outreach.profile.employees ?? '—'} employees</div>
+              <div>{outreach.profile.totalAccounts ?? '—'} accounts</div>
+              <div>
+                {outreach.profile.investmentAdviserRepresentatives ?? '—'} IARs
+              </div>
+            </>
+          ) : (
+            <div style={STYLES.muted}>Company profile unavailable.</div>
+          )}
+        </div>
+        <div style={STYLES.card}>
+          <strong>Contact history</strong>
+          {outreach ? (
+            <>
+              <div>
+                {outreach.contacted
+                  ? `Last contacted ${formatDate(outreach.lastContactedAt)}`
+                  : 'Not contacted'}
+              </div>
+              <div>
+                Internal {outreach.internalCount} · External{' '}
+                {outreach.externalCount} · Unassigned {outreach.unassignedCount}
+              </div>
+              <div>{methodSummary(outreach)}</div>
+              <div>{formatCount(outreach.totalCount)} total activities</div>
+            </>
+          ) : (
+            <div style={STYLES.muted}>Contact history unavailable.</div>
+          )}
+        </div>
+      </div>
+      <h3 style={STYLES.heading}>Relevant Corgi funds</h3>
+      {targets.length === 0 ? (
+        <div style={STYLES.muted}>
+          No Corgi target funds map to this firm’s holdings.
+        </div>
+      ) : (
+        <>
+          <CompanyFundControls
+            filters={fundFilters}
+            sort={fundSort}
+            targetTickers={options.targetTickers}
+            relationships={options.relationships}
+            filteredCount={filteredTargets.length}
+            totalCount={targets.length}
+            onFiltersChange={setFundFilters}
+            onSortChange={setFundSort}
+            onReset={resetFundView}
+          />
+          {filteredTargets.length === 0 ? (
+            <div style={STYLES.status} role="status">
+              No relevant Corgi funds meet these filters.
             </div>
-          </>
-        ) : (
-          <div style={STYLES.muted}>Company profile unavailable.</div>
-        )}
-      </div>
-      <div style={STYLES.card}>
-        <strong>Contact history</strong>
-        {outreach ? (
-          <>
-            <div>
-              {outreach.contacted
-                ? `Last contacted ${formatDate(outreach.lastContactedAt)}`
-                : 'Not contacted'}
+          ) : (
+            <div style={STYLES.tableWrap}>
+              <table
+                style={STYLES.table}
+                aria-label="Relevant Corgi target funds"
+              >
+                <thead>
+                  <tr>
+                    <th scope="col" style={STYLES.th}>
+                      Corgi fund
+                    </th>
+                    <th scope="col" style={STYLES.th}>
+                      Mapped assets
+                    </th>
+                    <th scope="col" style={STYLES.th}>
+                      Peer exposure
+                    </th>
+                    <th scope="col" style={STYLES.th}>
+                      Mapped exposure
+                    </th>
+                    <th scope="col" style={STYLES.th}>
+                      Portfolio
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredTargets.map((target) => (
+                    <tr key={target.targetTicker}>
+                      <td style={STYLES.td}>
+                        <strong>{target.targetTicker}</strong>
+                        <div style={STYLES.muted}>
+                          {formatDate(target.asOfDate)}
+                        </div>
+                      </td>
+                      <td style={STYLES.td}>
+                        <TargetMappedAssets target={target} />
+                        <div style={STYLES.muted}>
+                          {formatCount(target.distinctComparableAssets)}{' '}
+                          distinct mapped assets
+                        </div>
+                      </td>
+                      <td style={STYLES.td}>
+                        {formatPercent(
+                          peerExposurePercent(target) === null
+                            ? null
+                            : String(peerExposurePercent(target)),
+                        )}
+                      </td>
+                      <td style={STYLES.td}>
+                        {formatPercent(target.comparableExposurePercent)}
+                      </td>
+                      <td style={STYLES.td}>
+                        {formatMoney(target.totalReportedValue)}
+                        <div style={STYLES.muted}>
+                          {formatCount(target.positionCount)} positions
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-            <div>
-              Internal {outreach.internalCount} · External{' '}
-              {outreach.externalCount} · Unassigned {outreach.unassignedCount}
-            </div>
-            <div>{methodSummary(outreach)}</div>
-            <div>{formatCount(outreach.totalCount)} total activities</div>
-          </>
-        ) : (
-          <div style={STYLES.muted}>Contact history unavailable.</div>
-        )}
-      </div>
-    </div>
-    <h3 style={STYLES.heading}>Relevant Corgi funds</h3>
-    {targets.length === 0 ? (
-      <div style={STYLES.muted}>
-        No Corgi target funds map to this firm’s holdings.
-      </div>
-    ) : (
-      <div style={STYLES.tableWrap}>
-        <table style={STYLES.table} aria-label="Relevant Corgi target funds">
-          <thead>
-            <tr>
-              <th scope="col" style={STYLES.th}>
-                Corgi fund
-              </th>
-              <th scope="col" style={STYLES.th}>
-                Mapped assets
-              </th>
-              <th scope="col" style={STYLES.th}>
-                Mapped exposure
-              </th>
-              <th scope="col" style={STYLES.th}>
-                Portfolio
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {targets.map((target) => (
-              <tr key={target.targetTicker}>
-                <td style={STYLES.td}>
-                  <strong>{target.targetTicker}</strong>
-                  <div style={STYLES.muted}>{formatDate(target.asOfDate)}</div>
-                </td>
-                <td style={STYLES.td}>
-                  <TargetMappedAssets target={target} />
-                  <div style={STYLES.muted}>
-                    {formatCount(target.distinctComparableAssets)} distinct{' '}
-                    mapped assets
-                  </div>
-                </td>
-                <td style={STYLES.td}>
-                  {formatPercent(target.comparableExposurePercent)}
-                </td>
-                <td style={STYLES.td}>
-                  {formatMoney(target.totalReportedValue)}
-                  <div style={STYLES.muted}>
-                    {formatCount(target.positionCount)} positions
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    )}
-  </section>
-);
+          )}
+        </>
+      )}
+    </section>
+  );
+};
 
 export const CompanyThirteenFLoadMore = ({
   hasNextPage,

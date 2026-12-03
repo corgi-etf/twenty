@@ -284,6 +284,10 @@ describe('target intelligence', () => {
     ['fractional count', { totalCount: 1.5 }],
     ['invalid nullable date', { lastContactedAt: 'not-a-date' }],
     [
+      'impossible offset date',
+      { lastContactedAt: '2026-02-30T12:00:00+05:00' },
+    ],
+    [
       'negative method count',
       {
         methodCounts: {
@@ -307,6 +311,26 @@ describe('target intelligence', () => {
         fetcher,
       }),
     ).rejects.toThrow('company_outreach_response_malformed');
+  });
+
+  it('accepts a strictly valid outreach timestamp with an offset', async () => {
+    const offsetSummary = {
+      ...summary(1, true),
+      lastContactedAt: '2026-11-20T07:00:00-05:00',
+    };
+    const fetcher = vi.fn().mockResolvedValue(
+      new globalThis.Response(JSON.stringify({ items: [offsetSummary] }), {
+        status: 200,
+      }),
+    );
+
+    await expect(
+      callCompanyOutreachSummaries([companyId(1)], {
+        apiUrl: 'https://crm.example.test',
+        accessToken: 'twenty-user-token',
+        fetcher,
+      }),
+    ).resolves.toEqual([offsetSummary]);
   });
 
   it('rejects unrequested and duplicate company summaries', async () => {
@@ -414,6 +438,12 @@ describe('target intelligence', () => {
     expect(html).toContain('Median AUM $2.5B');
     expect(html).toContain('Median employees 42');
     expect(html).toContain('2 of 3 matching firms have CRM size profiles');
+    expect(html).toContain('Full result-set summary');
+    expect(html).toContain('use all 3 matching firms');
+    expect(html).toContain('aria-label="Filter and sort matching firms"');
+    expect(html).toContain('Showing 3 of 3 firms');
+    expect(html).toContain('Peer exposure');
+    expect(html).toContain('Reset filters and sorting');
   });
 
   it('groups mapped holdings by relationship and shows provenance without calling every asset a peer', () => {
