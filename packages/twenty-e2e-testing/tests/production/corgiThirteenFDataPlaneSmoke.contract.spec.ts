@@ -65,9 +65,7 @@ test('renders the authenticated native page after the data-plane smoke', () => {
     'corgiThirteenFFrontComponentSmoke.production.spec.ts',
   );
   expect(step).toContain('id: front-component');
-  expect(step).toContain(
-    "CORGI_THIRTEEN_F_FRONT_COMPONENT_SMOKE: 'true'",
-  );
+  expect(step).toContain("CORGI_THIRTEEN_F_FRONT_COMPONENT_SMOKE: 'true'");
   expect(step).toContain('CRM_E2E_LOGIN');
   expect(step).toContain('CRM_E2E_PASSWORD');
   expect(step).not.toContain('CORGI_CRM_API_KEY');
@@ -84,16 +82,30 @@ test('renders the authenticated native page after the data-plane smoke', () => {
   expect(frontComponentSmoke).toContain(
     "'6404c75f-c713-4db1-965d-6cf54178a18f'",
   );
-  expect(frontComponentSmoke).toContain(
-    'CORGI_CRM_EXPECTED_USER_WORKSPACE_ID',
-  );
+  expect(frontComponentSmoke).toContain('CORGI_CRM_EXPECTED_USER_WORKSPACE_ID');
   expect(frontComponentSmoke).toContain('isImpersonating: false');
   expect(frontComponentSmoke).toContain('`/page/${pageLayout.id}`');
   expect(frontComponentSmoke).toContain(
     "page.getByRole('heading', { name: '13F', exact: true })",
   );
+  expect(frontComponentSmoke).toContain('input[aria-label="Search 13F data"]');
+  expect(frontComponentSmoke).toContain("const TARGET_TICKER = 'CHYG'");
   expect(frontComponentSmoke).toContain(
-    "input[aria-label=\"Search 13F data\"]",
+    '`${TARGET_TICKER} comparable holders`',
+  );
+  expect(frontComponentSmoke).toContain('`${TARGET_TICKER} matching firms`');
+  expect(frontComponentSmoke).toContain(
+    '/contacted among available outreach profiles/',
+  );
+  expect(frontComponentSmoke).toContain(
+    "'Comparable exposure (not a similarity score)'",
+  );
+  expect(frontComponentSmoke).toContain("'Portfolio scale'");
+  expect(frontComponentSmoke).toContain("'CRM firm size'");
+  expect(frontComponentSmoke).toContain("name: 'Company 13F intelligence'");
+  expect(frontComponentSmoke).toContain("name: 'Relevant Corgi target funds'");
+  expect(frontComponentSmoke).toContain(
+    'const COMPANY_PAGE_TAB_UNIVERSAL_IDENTIFIER =',
   );
   expect(frontComponentSmoke).toContain("'FrontComponent error:'");
   expect(frontComponentSmoke).toContain('MutationObserver');

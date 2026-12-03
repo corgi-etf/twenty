@@ -10,10 +10,14 @@ const APPROVED_ORIGIN = 'https://crm.corgiinvest.com';
 const APPROVED_WORKSPACE_ID = 'eabf5d9d-fc99-4acb-b160-710ecb1db996';
 const APPROVED_WORKSPACE_NAME = 'Corgi ETF';
 const PAGE_LAYOUT_UNIVERSAL_IDENTIFIER = '6404c75f-c713-4db1-965d-6cf54178a18f';
+const COMPANY_PAGE_TAB_UNIVERSAL_IDENTIFIER =
+  '5df819c3-7851-4a51-86ab-29c5c9ed0830';
+const TARGET_TICKER = 'CHYG';
 const FRONT_COMPONENT_ERROR_PREFIX = 'FrontComponent error:';
 const ERROR_PROBE_KEY = '__corgiThirteenFFrontComponentErrorSeen';
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const UUID_PATH_FRAGMENT =
+  '[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
+const UUID_PATTERN = new RegExp(`^${UUID_PATH_FRAGMENT}$`, 'i');
 
 type MetadataSnapshot = {
   currentWorkspace?: { id?: string; displayName?: string };
@@ -29,6 +33,14 @@ type MetadataSnapshot = {
     universalIdentifier?: string;
     name?: string;
     type?: string;
+  }>;
+  companyRecordPageLayouts?: Array<{
+    id?: string;
+    tabs?: Array<{
+      id?: string;
+      universalIdentifier?: string;
+      title?: string;
+    }>;
   }>;
 };
 
@@ -85,6 +97,32 @@ const readButtonLabel = async (button: Locator): Promise<string> => {
   return label;
 };
 
+const selectPageLayoutTab = async (
+  page: Page,
+  tabId: string,
+  title: string,
+): Promise<void> => {
+  const tabButton = page.getByTestId(`tab-${tabId}`);
+  const moreButton = page.getByTestId('tab-tab-more-button');
+
+  await expect
+    .poll(
+      async () =>
+        (await tabButton.isVisible()) || (await moreButton.isVisible()),
+      { timeout: 30_000 },
+    )
+    .toBe(true);
+
+  if (await tabButton.isVisible()) {
+    await tabButton.click();
+  } else {
+    await moreButton.click();
+    await page.getByRole('option', { name: title, exact: true }).click();
+  }
+
+  await expect(page).toHaveURL(new RegExp(`#${tabId}$`));
+};
+
 const resolvePageLayout = async (page: Page, origin: string) => {
   const response = await page.request.post(new URL('/metadata', origin).href, {
     headers: { Origin: origin },
@@ -101,6 +139,14 @@ const resolvePageLayout = async (page: Page, origin: string) => {
           universalIdentifier
           name
           type
+        }
+        companyRecordPageLayouts: getPageLayouts(pageLayoutType: RECORD_PAGE) {
+          id
+          tabs {
+            id
+            universalIdentifier
+            title
+          }
         }
       }`,
     },
@@ -136,7 +182,25 @@ const resolvePageLayout = async (page: Page, origin: string) => {
   });
   expect(matches[0].id).toMatch(UUID_PATTERN);
 
-  return matches[0];
+  const companyPageTabs = (body.data?.companyRecordPageLayouts ?? []).flatMap(
+    ({ tabs }) => tabs ?? [],
+  );
+  const companyPageTabMatches = companyPageTabs.filter(
+    ({ universalIdentifier }) =>
+      universalIdentifier === COMPANY_PAGE_TAB_UNIVERSAL_IDENTIFIER,
+  );
+
+  expect(companyPageTabMatches).toHaveLength(1);
+  expect(companyPageTabMatches[0]).toMatchObject({
+    universalIdentifier: COMPANY_PAGE_TAB_UNIVERSAL_IDENTIFIER,
+    title: '13F',
+  });
+  expect(companyPageTabMatches[0].id).toMatch(UUID_PATTERN);
+
+  return {
+    companyPageTab: companyPageTabMatches[0],
+    pageLayout: matches[0],
+  };
 };
 
 test.describe.configure({ retries: 0 });
@@ -149,13 +213,14 @@ test.skip(
 test('renders and navigates the native 13F page without a FrontComponent runtime error', async ({
   page,
 }) => {
+  test.setTimeout(180_000);
   const origin = new URL(requiredEnvironment('FRONTEND_BASE_URL')).origin;
   expect(origin).toBe(APPROVED_ORIGIN);
   expect(requiredEnvironment('CORGI_CRM_EXPECTED_WORKSPACE_ID')).toBe(
     APPROVED_WORKSPACE_ID,
   );
 
-  const pageLayout = await resolvePageLayout(page, origin);
+  const { companyPageTab, pageLayout } = await resolvePageLayout(page, origin);
 
   await page.addInitScript(
     ({ errorPrefix, probeKey }) => {
@@ -264,6 +329,102 @@ test('renders and navigates the native 13F page without a FrontComponent runtime
   await expect(
     page.getByRole('heading', { name: holderFirmName, exact: true }),
   ).toBeVisible();
+
+  await page.goto(new URL(`/page/${pageLayout.id}`, origin).href, {
+    waitUntil: 'domcontentloaded',
+  });
+  const targetSearchInput = page.locator('input[aria-label="Search 13F data"]');
+  await expect(targetSearchInput).toBeVisible({ timeout: 30_000 });
+  await targetSearchInput.fill(TARGET_TICKER);
+
+  const targetHolders = page.getByRole('region', {
+    name: `${TARGET_TICKER} target holders`,
+  });
+  await expect(targetHolders).toBeVisible({ timeout: 60_000 });
+  await expect(
+    targetHolders.getByRole('heading', {
+      name: `${TARGET_TICKER} comparable holders`,
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    targetHolders.getByText(/contacted among available outreach profiles/),
+  ).toBeVisible();
+  await expect(
+    targetHolders.getByText(/known lower bound across all matching firms/),
+  ).toBeVisible();
+  await expect(
+    targetHolders.getByText(/^\d+(?:\.\d+)?%$/, { exact: true }).first(),
+  ).toBeVisible();
+  for (const summary of [
+    'Comparable exposure (not a similarity score)',
+    'Portfolio scale',
+    'CRM firm size',
+  ]) {
+    await expect(
+      targetHolders.getByText(summary, { exact: true }),
+    ).toBeVisible();
+  }
+
+  const matchingFirms = targetHolders.getByRole('table', {
+    name: `${TARGET_TICKER} matching firms`,
+  });
+  await expect(matchingFirms).toBeVisible();
+  await expect
+    .poll(() => matchingFirms.locator('tbody tr').count())
+    .toBeGreaterThan(0);
+  for (const column of [
+    'Firm',
+    'Comparable assets',
+    'Comparable exposure',
+    'Portfolio',
+    'Company size',
+    'Contact history',
+  ]) {
+    await expect(
+      matchingFirms.getByRole('columnheader', { name: column, exact: true }),
+    ).toBeVisible();
+  }
+
+  const linkedCompanyButton = matchingFirms.locator('tbody button').first();
+  await expect(linkedCompanyButton).toBeVisible();
+  await clickNativeFrontComponentButton(page, linkedCompanyButton);
+  await expect(page).toHaveURL(
+    new RegExp(`/object/company/${UUID_PATH_FRAGMENT}(?:\\?[^#]*)?$`, 'i'),
+  );
+
+  await selectPageLayoutTab(page, companyPageTab.id!, '13F');
+  const companyIntelligence = page.getByRole('region', {
+    name: 'Company 13F intelligence',
+  });
+  await expect(companyIntelligence).toBeVisible({ timeout: 60_000 });
+  await expect(
+    companyIntelligence.getByText('Company size', { exact: true }),
+  ).toBeVisible();
+  await expect(
+    companyIntelligence.getByText('Contact history', { exact: true }),
+  ).toBeVisible();
+  await expect(
+    companyIntelligence.getByText(
+      /^Internal \d+ · External \d+ · Unassigned \d+$/,
+    ),
+  ).toBeVisible();
+  await expect(
+    companyIntelligence.getByText(
+      /^(?:Email|Phone|LinkedIn|Meeting|Other) \d+(?: · (?:Email|Phone|LinkedIn|Meeting|Other) \d+)*$|^No methods logged$/,
+    ),
+  ).toBeVisible();
+  const relevantFunds = companyIntelligence.getByRole('table', {
+    name: 'Relevant Corgi target funds',
+  });
+  await expect(relevantFunds).toBeVisible();
+  await expect(
+    relevantFunds.getByText(TARGET_TICKER, { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Firm holdings' })).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(page.getByText(FRONT_COMPONENT_ERROR_PREFIX)).toHaveCount(0);
   expect(
     await page.evaluate(

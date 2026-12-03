@@ -12,6 +12,8 @@ const AUTH_STATE_PATH = path.resolve(
   '.auth',
   'production-user.json',
 );
+const DASHBOARD_LANDING_PATH =
+  /^\/object\/dashboard\/[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 setup('authenticate the production smoke-test user', async ({ page }) => {
   const { CRM_E2E_LOGIN, CRM_E2E_PASSWORD } = requireProductionEnvironment();
@@ -42,14 +44,23 @@ setup('authenticate the production smoke-test user', async ({ page }) => {
     }
   }
 
-  await page.waitForURL(/\/(?:objects\/|home(?:\?|$))/, { timeout: 30_000 });
-  if (new URL(page.url()).pathname === '/home') {
+  await page.waitForURL(
+    ({ pathname }) =>
+      pathname.startsWith('/objects/') ||
+      pathname === '/home' ||
+      DASHBOARD_LANDING_PATH.test(pathname),
+    { timeout: 30_000 },
+  );
+  const landingPath = new URL(page.url()).pathname;
+  if (landingPath === '/home') {
     await expect(
       page.getByRole('heading', { name: 'Home', exact: true }),
     ).toBeVisible();
     await expect(
       page.getByRole('link', { name: /Current clients/ }),
     ).toBeVisible();
+  } else if (DASHBOARD_LANDING_PATH.test(landingPath)) {
+    await expect(page).toHaveTitle(/Dashboard/);
   } else {
     await expect(
       page.getByRole('button', { name: /Create new / }),
