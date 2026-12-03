@@ -193,7 +193,14 @@ const parseDateOnly = (value: string): number | null => {
 
 const parseTimestamp = (value: string | null | undefined): number | null => {
   if (typeof value !== 'string' || !value.trim()) return null;
-  const parsed = Date.parse(value);
+  const normalized = value.trim();
+  if (
+    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(normalized) ||
+    parseDateOnly(normalized.slice(0, 10)) === null
+  ) {
+    return null;
+  }
+  const parsed = Date.parse(normalized);
   return Number.isFinite(parsed) ? parsed : null;
 };
 
@@ -204,10 +211,13 @@ export const peerExposurePercent = (
     (asset) => asset.mappingRelationship === 'PEER_FUND',
   );
   if (peerAssets.length === 0) return null;
-  const known = peerAssets.flatMap((asset) => {
+  const known: number[] = [];
+  for (const asset of peerAssets) {
+    if (asset.portfolioPercent === null) continue;
     const exposure = parseMetricNumber(asset.portfolioPercent);
-    return exposure === null ? [] : [exposure];
-  });
+    if (exposure === null) return null;
+    known.push(exposure);
+  }
   if (known.length === 0) return null;
   return known.reduce((total, exposure) => total + exposure, 0);
 };

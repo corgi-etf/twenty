@@ -157,6 +157,16 @@ describe('target match filter and sort', () => {
         }).match,
       ),
     ).toBeNull();
+    expect(
+      peerExposurePercent(
+        row('Malformed peer', {
+          comparableAssets: [
+            asset('KNOWN', 'PEER_FUND', '2'),
+            asset('BROKEN', 'PEER_FUND', 'not-a-number'),
+          ],
+        }).match,
+      ),
+    ).toBeNull();
   });
 
   it.each([
@@ -417,6 +427,24 @@ describe('target match filter and sort', () => {
         filters({
           lastContactedFrom: '2026-12-02',
           lastContactedTo: '2026-11-01',
+        }),
+        DEFAULT_TARGET_MATCH_SORT,
+      ),
+    ).toEqual([]);
+    expect(
+      filterAndSortTargetMatches(
+        [
+          row(
+            'Impossible source date',
+            {},
+            outreach('company-impossible-date', {
+              lastContactedAt: '2026-02-30T12:00:00.000Z',
+            }),
+          ),
+        ],
+        filters({
+          lastContactedFrom: '2026-02-01',
+          lastContactedTo: '2026-03-31',
         }),
         DEFAULT_TARGET_MATCH_SORT,
       ),
