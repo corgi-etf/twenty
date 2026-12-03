@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 export const EXPERIENCE_ORIGIN = 'https://crm.corgiinvest.com';
 export const EXPERIENCE_APP_ID = 'ca87ad48-b62a-41be-a790-7c17707ff1b4';
-export const EXPERIENCE_VERSION = '1.3.0';
+export const EXPERIENCE_VERSION = '1.4.0';
 const stableJson = (value) =>
   JSON.stringify(value, (_key, item) =>
     item && typeof item === 'object' && !Array.isArray(item)
