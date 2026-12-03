@@ -655,6 +655,7 @@ test('converges navigation, Follow-ups, company fields, and state sorting', () =
       'wholesaler',
       'occurredAt',
       'outcome',
+      'emailBody',
       'followUpDate',
       'notes',
     ].map((name, position) => ({
@@ -727,7 +728,7 @@ test('preserves unrelated application fields and keeps email body on the outreac
           id: 'all-outreach-email-body-view-field-id',
           fieldMetadataId: emailBody.id,
           isVisible: true,
-          position: 29,
+          position: 6,
           size: 180,
         },
         {
@@ -793,6 +794,148 @@ test('preserves unrelated application fields and keeps email body on the outreac
       id: 'record-page-email-body-view-field-id',
       update: { isVisible: true },
     },
+  );
+});
+
+test('adds and reorders email body only in workspace-owned outreach activity tables', () => {
+  const value = workspaceConfigFixture();
+  const outreachActivity = value.objects.find(
+    ({ nameSingular }) => nameSingular === 'outreachActivity',
+  )!;
+  const emailBody = outreachActivity.fields.find(
+    ({ name }) => name === 'emailBody',
+  )!;
+  value.views.push(
+    {
+      id: 'outreach-table-missing-email-body-id',
+      universalIdentifier: 'outreach-table-missing-email-body-universal-id',
+      name: 'All Outreach Activities',
+      objectMetadataId: outreachActivity.id,
+      type: 'TABLE',
+      key: 'INDEX',
+      icon: 'IconTable',
+      position: 0,
+      visibility: 'WORKSPACE',
+      createdByUserWorkspaceId: null,
+      viewFields: [],
+      viewFilters: [],
+      viewSorts: [],
+    },
+    {
+      id: 'outreach-table-stale-email-body-id',
+      universalIdentifier: 'outreach-table-stale-email-body-universal-id',
+      name: 'Recent Outreach Activities',
+      objectMetadataId: outreachActivity.id,
+      type: 'TABLE',
+      key: null,
+      icon: 'IconTable',
+      position: 1,
+      visibility: 'WORKSPACE',
+      createdByUserWorkspaceId: null,
+      viewFields: [
+        {
+          id: 'stale-email-body-view-field-id',
+          fieldMetadataId: emailBody.id,
+          isVisible: false,
+          position: 29,
+          size: 180,
+        },
+      ],
+      viewFilters: [],
+      viewSorts: [],
+    },
+    {
+      id: 'personal-outreach-table-id',
+      universalIdentifier: 'personal-outreach-table-universal-id',
+      name: 'My Outreach Activities',
+      objectMetadataId: outreachActivity.id,
+      type: 'TABLE',
+      key: null,
+      icon: 'IconTable',
+      position: 2,
+      visibility: 'WORKSPACE',
+      createdByUserWorkspaceId: 'personal-view-owner-id',
+      viewFields: [
+        {
+          id: 'personal-email-body-view-field-id',
+          fieldMetadataId: emailBody.id,
+          isVisible: false,
+          position: 29,
+          size: 180,
+        },
+      ],
+      viewFilters: [],
+      viewSorts: [],
+    },
+  );
+
+  const plan = buildWorkspaceConfigPlan(value);
+  assert.ok(plan.layout);
+  assert.deepEqual(
+    plan.layout.viewFieldsToCreate.find(
+      ({ fieldMetadataId, viewId }) =>
+        fieldMetadataId === emailBody.id &&
+        viewId === 'outreach-table-missing-email-body-id',
+    ),
+    {
+      fieldMetadataId: emailBody.id,
+      viewId: 'outreach-table-missing-email-body-id',
+      isVisible: true,
+      position: 6,
+      size: 250,
+    },
+  );
+  assert.deepEqual(
+    plan.layout.viewFieldUpdates.find(
+      ({ id }) => id === 'stale-email-body-view-field-id',
+    ),
+    {
+      id: 'stale-email-body-view-field-id',
+      update: { isVisible: true, position: 6 },
+    },
+  );
+  assert.equal(
+    plan.layout.viewFieldUpdates.some(
+      ({ id }) => id === 'personal-email-body-view-field-id',
+    ),
+    false,
+  );
+
+  const converged = structuredClone(value);
+  converged.views
+    .find(({ id }) => id === 'outreach-table-missing-email-body-id')!
+    .viewFields.push({
+      id: 'created-email-body-view-field-id',
+      fieldMetadataId: emailBody.id,
+      isVisible: true,
+      position: 6,
+      size: 250,
+    });
+  Object.assign(
+    converged.views
+      .find(({ id }) => id === 'outreach-table-stale-email-body-id')!
+      .viewFields.find(({ id }) => id === 'stale-email-body-view-field-id')!,
+    { isVisible: true, position: 6 },
+  );
+  const convergedPlan = buildWorkspaceConfigPlan(converged);
+  assert.ok(convergedPlan.layout);
+  assert.equal(
+    convergedPlan.layout.viewFieldsToCreate.some(
+      ({ fieldMetadataId, viewId }) =>
+        fieldMetadataId === emailBody.id &&
+        viewId === 'outreach-table-missing-email-body-id',
+    ),
+    false,
+  );
+  assert.equal(
+    convergedPlan.layout.viewFieldUpdates.some(({ id }) =>
+      [
+        'created-email-body-view-field-id',
+        'stale-email-body-view-field-id',
+        'personal-email-body-view-field-id',
+      ].includes(id),
+    ),
+    false,
   );
 });
 
@@ -1059,6 +1202,7 @@ test('converges company and Follow-ups column widths', () => {
           'contact',
           'wholesaler',
           'outcome',
+          'emailBody',
           'followUpDate',
           'occurredAt',
           'notes',
@@ -1067,7 +1211,11 @@ test('converges company and Follow-ups column widths', () => {
       .map((field) => ({
         id: `existing-follow-up-field-${outreachActivity.fields.indexOf(field)}`,
         size:
-          field.name === 'company' ? 210 : field.name === 'notes' ? 250 : 150,
+          field.name === 'company'
+            ? 210
+            : field.name === 'emailBody' || field.name === 'notes'
+              ? 250
+              : 150,
       })),
   );
   assert.ok(

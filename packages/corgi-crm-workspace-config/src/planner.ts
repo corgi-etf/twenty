@@ -23,6 +23,7 @@ const MANAGED_FOLLOW_UP_VIEW_FIELD_IDS = [
   'c0671000-0000-4000-8000-000000000016',
   'c0671000-0000-4000-8000-000000000017',
   'c0671000-0000-4000-8000-000000000018',
+  'c0671000-0000-4000-8000-000000000019',
 ] as const;
 
 const TERRITORY_FIELD_DEFINITIONS = [
@@ -75,7 +76,7 @@ const REQUIRED_OBJECT_NAMES = [
   'workspaceMember',
 ] as const;
 
-const FOLLOW_UP_VIEW_FIELD_NAMES = [
+const OUTREACH_ACTIVITY_VIEW_FIELD_NAMES = [
   'activityType',
   'name',
   'company',
@@ -83,7 +84,12 @@ const FOLLOW_UP_VIEW_FIELD_NAMES = [
   'wholesaler',
   'occurredAt',
   'outcome',
+  'emailBody',
   'followUpDate',
+] as const;
+
+const FOLLOW_UP_VIEW_FIELD_NAMES = [
+  ...OUTREACH_ACTIVITY_VIEW_FIELD_NAMES,
   'notes',
 ] as const;
 
@@ -170,7 +176,7 @@ const personViewFieldSize = (fieldName: string): number => {
 
 const followUpViewFieldSize = (fieldName: string): number => {
   if (fieldName === 'company') return 210;
-  if (fieldName === 'notes') return 250;
+  if (fieldName === 'emailBody' || fieldName === 'notes') return 250;
 
   return 150;
 };
@@ -1354,16 +1360,9 @@ export const buildWorkspaceConfigPlan = (
       }
     }
   }
-  const activityFieldNames = [
-    'activityType',
-    'name',
-    'company',
-    'contact',
-    'wholesaler',
-    'occurredAt',
-    'outcome',
-    'followUpDate',
-  ].filter(isNotLabelIdentifier(outreachActivity, outreachFields));
+  const activityFieldNames = OUTREACH_ACTIVITY_VIEW_FIELD_NAMES.filter(
+    isNotLabelIdentifier(outreachActivity, outreachFields),
+  );
   for (const view of snapshot.views.filter(
     (candidate) =>
       candidate.objectMetadataId === outreachActivity.id &&
@@ -1374,7 +1373,7 @@ export const buildWorkspaceConfigPlan = (
   )) {
     for (const fieldName of activityFieldNames) {
       const field = outreachFields.get(fieldName)!;
-      const position = activityFieldNames.indexOf(field.name);
+      const position = activityFieldNames.indexOf(fieldName);
       const existing = view.viewFields.find(
         (candidate) => candidate.fieldMetadataId === field.id,
       );
@@ -1384,7 +1383,7 @@ export const buildWorkspaceConfigPlan = (
           viewId: view.id,
           isVisible: true,
           position,
-          size: field.name === 'name' ? 280 : 150,
+          size: followUpViewFieldSize(field.name),
         });
       } else if (
         existing &&
