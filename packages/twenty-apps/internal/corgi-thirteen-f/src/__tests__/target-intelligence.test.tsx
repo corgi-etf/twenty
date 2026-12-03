@@ -22,6 +22,8 @@ const match = (index: number): TargetFirmMatch => ({
   cik: String(index).padStart(10, '0'),
   crmCompanyId: companyId(index),
   targetTicker: 'CHYG',
+  mappingSetVersion: '2026-12-03.1',
+  mappingMode: 'NORMALIZED_DICTIONARY',
   asOfDate: '2026-06-30',
   dateBasis: 'LEGACY_AS_OF_UNVERIFIED',
   coverage: 'PARTIAL',
@@ -35,6 +37,12 @@ const match = (index: number): TargetFirmMatch => ({
       reportedValueUnit: 'USD',
       portfolioPercent: '1.25',
       ownershipPercent: '0.03',
+      mappingRelationship: 'PEER_FUND',
+      mappingSource: 'CURATED',
+      mappingRank: 1,
+      mappingConfidence: '0.95',
+      mappingWeightPercent: null,
+      mappingRationale: 'Reviewed high-yield peer',
     },
   ],
   distinctComparableAssets: 1,
@@ -336,7 +344,7 @@ describe('target intelligence', () => {
     expect(html).toContain('42');
     expect(html).toContain('Internal 2 · External 1 · Unassigned 0');
     expect(html).toContain('Email 1 · Phone 1 · LinkedIn 1');
-    expect(html).toContain('Comparable exposure (not a similarity score)');
+    expect(html).toContain('Mapped exposure (not a similarity score)');
     expect(html).toContain('1.25% average');
     expect(html).toContain('2 of 3 matching firms have known exposure');
     expect(html).toContain('Median portfolio $4M');
@@ -344,6 +352,74 @@ describe('target intelligence', () => {
     expect(html).toContain('Median AUM $2.5B');
     expect(html).toContain('Median employees 42');
     expect(html).toContain('2 of 3 matching firms have CRM size profiles');
+  });
+
+  it('groups mapped holdings by relationship and shows provenance without calling every asset a peer', () => {
+    const base = match(1);
+    const assets = [
+      base.comparableAssets[0]!,
+      {
+        ...base.comparableAssets[0]!,
+        securityId: '30000001-0000-4000-8000-000000000000',
+        ticker: 'KWH',
+        mappingRelationship: 'REFERENCE_ASSET' as const,
+        mappingRank: 2,
+        mappingConfidence: '0.9',
+        mappingRationale: 'Power infrastructure reference, not a peer fund',
+      },
+      {
+        ...base.comparableAssets[0]!,
+        securityId: '30000002-0000-4000-8000-000000000000',
+        ticker: 'NVDA',
+        mappingRelationship: 'PORTFOLIO_CONSTITUENT' as const,
+        mappingSource: 'LATEST_HOLDINGS' as const,
+        mappingRank: 3,
+        mappingConfidence: '0.8',
+      },
+      {
+        ...base.comparableAssets[0]!,
+        securityId: '30000003-0000-4000-8000-000000000000',
+        ticker: 'CHYG',
+        mappingRelationship: 'SELF_FUND' as const,
+        mappingSource: 'FUND_METADATA' as const,
+        mappingRank: 4,
+        mappingConfidence: '1',
+      },
+    ];
+    const html = renderToStaticMarkup(
+      <TargetHolderResults
+        intelligence={{
+          targetTicker: 'CHYG',
+          totalCount: 1,
+          linkedCompanyCount: 1,
+          contactedLinkedCount: 0,
+          outreachProfiledCompanyCount: 1,
+          outreachUnavailableCompanyCount: 0,
+          unmappedFirmCount: 0,
+          matches: [
+            {
+              match: {
+                ...base,
+                comparableAssets: assets,
+                distinctComparableAssets: assets.length,
+              },
+              outreach: summary(1, false),
+            },
+          ],
+        }}
+        onOpenCompany={() => undefined}
+      />,
+    );
+
+    expect(html).toContain('CHYG mapped-asset holders');
+    expect(html).toContain('Peer fund');
+    expect(html).toContain('Reference asset');
+    expect(html).toContain('Portfolio constituent');
+    expect(html).toContain('Self');
+    expect(html).toContain('Curated · Confidence 90% · Rank 2');
+    expect(html).toContain('Latest holdings · Confidence 80% · Rank 3');
+    expect(html).toContain('Dictionary 2026-12-03.1');
+    expect(html).toContain('Power infrastructure reference, not a peer fund');
   });
 
   it('labels partial outreach coverage without treating missing summaries as not contacted', () => {

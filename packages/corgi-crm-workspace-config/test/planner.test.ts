@@ -10,6 +10,7 @@ import {
   type WorkspaceConfigSnapshot,
   type WorkspaceMetadataObject,
 } from '../src/planner.ts';
+import { workspaceConfigFixture } from './workspace-config-fixture.ts';
 
 const object = (
   nameSingular: string,
@@ -660,6 +661,138 @@ test('converges navigation, Follow-ups, company fields, and state sorting', () =
       fieldMetadataId: `outreachActivity-${name}-field-id`,
       position,
     })),
+  );
+});
+
+test('preserves unrelated application fields and keeps email body on the outreach record page', () => {
+  const value = workspaceConfigFixture();
+  const company = value.objects.find(
+    ({ nameSingular }) => nameSingular === 'company',
+  )!;
+  const outreachActivity = value.objects.find(
+    ({ nameSingular }) => nameSingular === 'outreachActivity',
+  )!;
+  Object.assign(company, { applicationId: 'standard-application-id' });
+  Object.assign(outreachActivity, {
+    applicationId: 'outreach-application-id',
+  });
+
+  const thirteenFFirmId = {
+    id: 'company-thirteen-f-firm-id-field-id',
+    name: 'thirteenFFirmId',
+    label: '13F Firm ID',
+    type: 'TEXT',
+    applicationId: 'thirteen-f-application-id',
+  };
+  company.fields.push(thirteenFFirmId);
+  value.views
+    .find(
+      ({ objectMetadataId, key }) =>
+        objectMetadataId === company.id && key === 'INDEX',
+    )!
+    .viewFields.push({
+      id: 'company-thirteen-f-view-field-id',
+      fieldMetadataId: thirteenFFirmId.id,
+      isVisible: true,
+      position: 73,
+      size: 180,
+    });
+
+  const noteTargets = {
+    id: 'outreachActivity-noteTargets-field-id',
+    name: 'noteTargets',
+    label: 'Note targets',
+    type: 'RELATION',
+    applicationId: 'outreach-application-id',
+  };
+  outreachActivity.fields.push(noteTargets);
+  const emailBody = outreachActivity.fields.find(
+    ({ name }) => name === 'emailBody',
+  )!;
+  Object.assign(emailBody, { applicationId: 'outreach-application-id' });
+  value.views.push(
+    {
+      id: 'all-outreach-activities-view-id',
+      universalIdentifier: 'all-outreach-activities-view-universal-id',
+      name: 'All Outreach Activities',
+      objectMetadataId: outreachActivity.id,
+      type: 'TABLE',
+      key: 'INDEX',
+      icon: 'IconTable',
+      position: 0,
+      visibility: 'WORKSPACE',
+      createdByUserWorkspaceId: null,
+      viewFields: [
+        {
+          id: 'all-outreach-email-body-view-field-id',
+          fieldMetadataId: emailBody.id,
+          isVisible: true,
+          position: 29,
+          size: 180,
+        },
+        {
+          id: 'all-outreach-note-targets-view-field-id',
+          fieldMetadataId: noteTargets.id,
+          isVisible: true,
+          position: 28,
+          size: 100,
+        },
+      ],
+      viewFilters: [],
+      viewSorts: [],
+    },
+    {
+      id: 'outreach-record-page-fields-view-id',
+      universalIdentifier: 'outreach-record-page-fields-universal-id',
+      name: 'Outreach Activity Record Page Fields',
+      objectMetadataId: outreachActivity.id,
+      type: 'FIELDS_WIDGET',
+      key: null,
+      icon: 'IconList',
+      position: 0,
+      visibility: 'WORKSPACE',
+      createdByUserWorkspaceId: null,
+      viewFields: [
+        {
+          id: 'record-page-email-body-view-field-id',
+          fieldMetadataId: emailBody.id,
+          isVisible: true,
+          position: 23,
+          size: 180,
+        },
+      ],
+      viewFilters: [],
+      viewSorts: [],
+    },
+  );
+
+  const plan = buildWorkspaceConfigPlan(value);
+  assert.ok(plan.layout);
+  const updatedIds = new Set(plan.layout.viewFieldUpdates.map(({ id }) => id));
+  assert.equal(updatedIds.has('company-thirteen-f-view-field-id'), false);
+  assert.equal(
+    updatedIds.has('all-outreach-note-targets-view-field-id'),
+    false,
+  );
+  assert.equal(updatedIds.has('all-outreach-email-body-view-field-id'), false);
+  assert.equal(updatedIds.has('record-page-email-body-view-field-id'), false);
+
+  const hiddenEmailBody = structuredClone(value);
+  hiddenEmailBody.views
+    .find(({ id }) => id === 'outreach-record-page-fields-view-id')!
+    .viewFields.find(
+      ({ id }) => id === 'record-page-email-body-view-field-id',
+    )!.isVisible = false;
+  const hiddenPlan = buildWorkspaceConfigPlan(hiddenEmailBody);
+  assert.ok(hiddenPlan.layout);
+  assert.deepEqual(
+    hiddenPlan.layout.viewFieldUpdates.find(
+      ({ id }) => id === 'record-page-email-body-view-field-id',
+    ),
+    {
+      id: 'record-page-email-body-view-field-id',
+      update: { isVisible: true },
+    },
   );
 });
 

@@ -177,6 +177,7 @@ const followUpViewFieldSize = (fieldName: string): number => {
 
 export type WorkspaceMetadataField = {
   id: string;
+  applicationId?: string | null;
   name: string;
   label: string;
   type: string;
@@ -191,6 +192,7 @@ export type WorkspaceMetadataField = {
 
 export type WorkspaceMetadataObject = {
   id: string;
+  applicationId?: string | null;
   nameSingular: string;
   namePlural: string;
   openRecordIn?: string;
@@ -253,6 +255,16 @@ export type WorkspaceConfigSnapshot = {
   views: WorkspaceView[];
   navigationMenuItems: WorkspaceNavigationMenuItem[];
 };
+
+const isForeignApplicationField = (
+  object: WorkspaceMetadataObject,
+  field: WorkspaceMetadataField,
+): boolean =>
+  Boolean(
+    object.applicationId &&
+    field.applicationId &&
+    object.applicationId !== field.applicationId,
+  );
 
 export type CompanyTerritoryRecord = {
   id: string;
@@ -1132,6 +1144,9 @@ export const buildWorkspaceConfigPlan = (
     const desiredPosition = desiredPositionByFieldId.get(field.id);
     const shouldBeVisible = desiredPosition !== undefined;
     const existing = existingCompanyViewFieldByMetadataId.get(field.id);
+    if (!shouldBeVisible && isForeignApplicationField(company, field)) {
+      continue;
+    }
     if (!existing) {
       if (shouldBeVisible) {
         const desiredSize = desiredCompanySizeByFieldId.get(field.id)!;
@@ -1200,6 +1215,9 @@ export const buildWorkspaceConfigPlan = (
     const desiredPosition = desiredPersonPositionByFieldId.get(field.id);
     const shouldBeVisible = desiredPosition !== undefined;
     const existing = existingPersonViewFieldByMetadataId.get(field.id);
+    if (!shouldBeVisible && isForeignApplicationField(person, field)) {
+      continue;
+    }
     if (!existing) {
       if (shouldBeVisible) {
         viewFieldsToCreate.push({
@@ -1307,37 +1325,30 @@ export const buildWorkspaceConfigPlan = (
     }
     for (const field of outreachActivity.fields) {
       const desiredPosition = desiredOutreachPositionByFieldId.get(field.id);
-      const shouldBeVisible = desiredPosition !== undefined;
+      if (desiredPosition === undefined) continue;
       const existing = existingByFieldId.get(field.id);
       if (!existing) {
-        if (shouldBeVisible) {
-          const desiredSize = desiredOutreachSizeByFieldId.get(field.id)!;
-          viewFieldsToCreate.push({
-            fieldMetadataId: field.id,
-            viewId: followUpViewId,
-            isVisible: true,
-            position: desiredPosition,
-            size: desiredSize,
-          });
-        }
+        const desiredSize = desiredOutreachSizeByFieldId.get(field.id)!;
+        viewFieldsToCreate.push({
+          fieldMetadataId: field.id,
+          viewId: followUpViewId,
+          isVisible: true,
+          position: desiredPosition,
+          size: desiredSize,
+        });
         continue;
       }
       if (
-        existing.isVisible !== shouldBeVisible ||
-        (shouldBeVisible &&
-          (existing.position !== desiredPosition ||
-            existing.size !== desiredOutreachSizeByFieldId.get(field.id)))
+        !existing.isVisible ||
+        existing.position !== desiredPosition ||
+        existing.size !== desiredOutreachSizeByFieldId.get(field.id)
       ) {
         viewFieldUpdates.push({
           id: existing.id,
           update: {
-            isVisible: shouldBeVisible,
-            ...(shouldBeVisible
-              ? {
-                  position: desiredPosition,
-                  size: desiredOutreachSizeByFieldId.get(field.id),
-                }
-              : {}),
+            isVisible: true,
+            position: desiredPosition,
+            size: desiredOutreachSizeByFieldId.get(field.id),
           },
         });
       }
@@ -1357,10 +1368,12 @@ export const buildWorkspaceConfigPlan = (
     (candidate) =>
       candidate.objectMetadataId === outreachActivity.id &&
       candidate.id !== followUpViewId &&
+      candidate.type === 'TABLE' &&
       !candidate.createdByUserWorkspaceId &&
       candidate.visibility === 'WORKSPACE',
   )) {
-    for (const field of outreachActivity.fields) {
+    for (const fieldName of activityFieldNames) {
+      const field = outreachFields.get(fieldName)!;
       const position = activityFieldNames.indexOf(field.name);
       const existing = view.viewFields.find(
         (candidate) => candidate.fieldMetadataId === field.id,
@@ -1386,6 +1399,34 @@ export const buildWorkspaceConfigPlan = (
           },
         });
       }
+    }
+  }
+  const emailBody = outreachFields.get('emailBody')!;
+  for (const view of snapshot.views.filter(
+    (candidate) =>
+      candidate.objectMetadataId === outreachActivity.id &&
+      candidate.type === 'FIELDS_WIDGET' &&
+      !candidate.createdByUserWorkspaceId &&
+      candidate.visibility === 'WORKSPACE',
+  )) {
+    const existing = view.viewFields.find(
+      (candidate) => candidate.fieldMetadataId === emailBody.id,
+    );
+    if (!existing) {
+      const nextPosition =
+        Math.max(-1, ...view.viewFields.map(({ position }) => position)) + 1;
+      viewFieldsToCreate.push({
+        fieldMetadataId: emailBody.id,
+        viewId: view.id,
+        isVisible: true,
+        position: nextPosition,
+        size: 180,
+      });
+    } else if (!existing.isVisible) {
+      viewFieldUpdates.push({
+        id: existing.id,
+        update: { isVisible: true },
+      });
     }
   }
   const viewUpdates: WorkspaceLayoutPlan['viewUpdates'] = [];

@@ -99,6 +99,24 @@ export type CompanySummary = {
   firm: FirmSummary;
 } | null;
 
+export type TargetMappingRelationship =
+  | 'PEER_FUND'
+  | 'REFERENCE_ASSET'
+  | 'PORTFOLIO_CONSTITUENT'
+  | 'SELF_FUND';
+
+export type TargetMappingSource =
+  | 'CURATED'
+  | 'LEGACY_TAG'
+  | 'COMPETITORS_MAP'
+  | 'FUND_METADATA'
+  | 'LATEST_HOLDINGS'
+  | 'TWELVE_DATA_CATEGORY';
+
+export type TargetMappingMode =
+  | 'NORMALIZED_DICTIONARY'
+  | 'LEGACY_FALLBACK';
+
 export type TargetComparableAsset = {
   securityId: string;
   ticker: string | null;
@@ -108,10 +126,18 @@ export type TargetComparableAsset = {
   reportedValueUnit: 'USD' | 'USD_THOUSANDS';
   portfolioPercent: string | null;
   ownershipPercent: string | null;
+  mappingRelationship: TargetMappingRelationship;
+  mappingSource: TargetMappingSource;
+  mappingRank: number | null;
+  mappingConfidence: string | null;
+  mappingWeightPercent: string | null;
+  mappingRationale: string | null;
 };
 
 export type FirmTargetSummary = {
   targetTicker: string;
+  mappingSetVersion: string | null;
+  mappingMode: TargetMappingMode;
   asOfDate: string;
   dateBasis: DateBasis;
   coverage: string | null;

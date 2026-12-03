@@ -343,7 +343,7 @@ test('renders and navigates the native 13F page without a FrontComponent runtime
   await expect(targetHolders).toBeVisible({ timeout: 60_000 });
   await expect(
     targetHolders.getByRole('heading', {
-      name: `${TARGET_TICKER} comparable holders`,
+      name: `${TARGET_TICKER} mapped-asset holders`,
       exact: true,
     }),
   ).toBeVisible();
@@ -357,7 +357,7 @@ test('renders and navigates the native 13F page without a FrontComponent runtime
     targetHolders.getByText(/^\d+(?:\.\d+)?%$/, { exact: true }).first(),
   ).toBeVisible();
   for (const summary of [
-    'Comparable exposure (not a similarity score)',
+    'Mapped exposure (not a similarity score)',
     'Portfolio scale',
     'CRM firm size',
   ]) {
@@ -375,8 +375,8 @@ test('renders and navigates the native 13F page without a FrontComponent runtime
     .toBeGreaterThan(0);
   for (const column of [
     'Firm',
-    'Comparable assets',
-    'Comparable exposure',
+    'Mapped assets',
+    'Mapped exposure',
     'Portfolio',
     'Company size',
     'Contact history',
@@ -385,6 +385,21 @@ test('renders and navigates the native 13F page without a FrontComponent runtime
       matchingFirms.getByRole('columnheader', { name: column, exact: true }),
     ).toBeVisible();
   }
+  await expect(
+    matchingFirms
+      .getByText(/^(?:Peer fund|Reference asset|Portfolio constituent|Self)$/)
+      .first(),
+  ).toBeVisible();
+  await expect(
+    matchingFirms.getByText(/^Dictionary \S+/).first(),
+  ).toBeVisible();
+  await expect(
+    matchingFirms
+      .getByText(
+        /^Exposure .+ · .+ · Confidence (?:\d+(?:\.\d+)?%|unavailable) · Rank (?:\d+|unavailable)/,
+      )
+      .first(),
+  ).toBeVisible();
 
   const linkedCompanyButton = matchingFirms.locator('tbody button').first();
   await expect(linkedCompanyButton).toBeVisible();
@@ -420,6 +435,14 @@ test('renders and navigates the native 13F page without a FrontComponent runtime
   await expect(relevantFunds).toBeVisible();
   await expect(
     relevantFunds.getByText(TARGET_TICKER, { exact: true }),
+  ).toBeVisible();
+  await expect(
+    relevantFunds
+      .getByText(/^(?:Peer fund|Reference asset|Portfolio constituent|Self)$/)
+      .first(),
+  ).toBeVisible();
+  await expect(
+    relevantFunds.getByText(/^Dictionary \S+/).first(),
   ).toBeVisible();
   await expect(page.getByRole('table', { name: 'Firm holdings' })).toBeVisible({
     timeout: 30_000,

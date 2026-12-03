@@ -4,9 +4,9 @@ import {
   formatMoney,
   formatPercent,
 } from 'src/front-components/thirteen-f-workspace/format';
+import { TargetMappedAssets } from 'src/front-components/thirteen-f-workspace/target-mapped-assets';
 import type {
   CompanyOutreachSummary,
-  TargetFirmMatch,
   TargetIntelligence,
 } from 'src/front-components/thirteen-f-workspace/types';
 
@@ -98,11 +98,6 @@ const methods = (summary: CompanyOutreachSummary) => {
   return used.length > 0 ? used.join(' · ') : 'No methods logged';
 };
 
-const comparables = (match: TargetFirmMatch) =>
-  match.comparableAssets
-    .map((asset) => asset.ticker ?? asset.issuerName ?? 'Unknown asset')
-    .join(', ');
-
 const parseMetric = (value: string | number | null | undefined) => {
   if (typeof value === 'number') {
     return Number.isFinite(value) && value >= 0 ? value : null;
@@ -118,7 +113,8 @@ const parseMetric = (value: string | number | null | undefined) => {
     B: 1_000_000_000,
     T: 1_000_000_000_000,
   };
-  const parsed = Number(match[1]) * (multipliers[match[2]?.toUpperCase() ?? ''] ?? 1);
+  const parsed =
+    Number(match[1]) * (multipliers[match[2]?.toUpperCase() ?? ''] ?? 1);
   return Number.isFinite(parsed) ? parsed : null;
 };
 
@@ -142,7 +138,9 @@ const summarize = (values: Array<number | null>) => {
 const formatAggregateNumber = (value: number | null) =>
   value === null
     ? 'Not available'
-    : new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(value);
+    : new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(
+        value,
+      );
 
 const formatCompactMoney = (value: number | null) =>
   value === null
@@ -194,7 +192,7 @@ const TargetHolderAggregateSummary = ({
   return (
     <>
       <div style={STYLES.metric}>
-        <strong>Comparable exposure (not a similarity score)</strong>
+        <strong>Mapped exposure (not a similarity score)</strong>
         <div style={STYLES.metricValue}>
           {comparableExposure.average === null
             ? 'Not available'
@@ -204,8 +202,8 @@ const TargetHolderAggregateSummary = ({
           {comparableExposure.median === null
             ? 'Median unavailable'
             : `${formatAggregateNumber(comparableExposure.median)}% median`}{' '}
-          · {formatCount(comparableExposure.count)} of {formatCount(total)}
-          {' '}matching firms have known exposure
+          · {formatCount(comparableExposure.count)} of {formatCount(total)}{' '}
+          matching firms have known exposure
         </div>
       </div>
       <div style={STYLES.metric}>
@@ -215,8 +213,8 @@ const TargetHolderAggregateSummary = ({
         </div>
         <div style={STYLES.muted}>
           Median positions {formatAggregateNumber(positions.median)} ·{' '}
-          {formatCount(portfolioValue.count)} of {formatCount(total)} known
-          {' '}portfolio values · {formatCount(positions.count)} of{' '}
+          {formatCount(portfolioValue.count)} of {formatCount(total)} known{' '}
+          portfolio values · {formatCount(positions.count)} of{' '}
           {formatCount(total)} known position counts
         </div>
       </div>
@@ -226,15 +224,15 @@ const TargetHolderAggregateSummary = ({
           Median AUM {formatCompactMoney(aum.median)}
         </div>
         <div style={STYLES.muted}>
-          Median employees {formatAggregateNumber(employees.median)} · median
-          {' '}accounts {formatAggregateNumber(accounts.median)} · median IARs{' '}
+          Median employees {formatAggregateNumber(employees.median)} · median{' '}
+          accounts {formatAggregateNumber(accounts.median)} · median IARs{' '}
           {formatAggregateNumber(representatives.median)}
         </div>
         <div style={STYLES.muted}>
           {formatCount(intelligence.outreachProfiledCompanyCount)} of{' '}
           {formatCount(total)} matching firms have CRM size profiles · AUM{' '}
-          {formatCount(aum.count)} · employees {formatCount(employees.count)} ·
-          {' '}accounts {formatCount(accounts.count)} · IARs{' '}
+          {formatCount(aum.count)} · employees {formatCount(employees.count)} ·{' '}
+          accounts {formatCount(accounts.count)} · IARs{' '}
           {formatCount(representatives.count)}
         </div>
       </div>
@@ -249,13 +247,18 @@ export const TargetHolderResults = ({
   intelligence: TargetIntelligence;
   onOpenCompany(companyId: string): void;
 }) => (
-  <section style={STYLES.stack} aria-label={`${intelligence.targetTicker} target holders`}>
+  <section
+    style={STYLES.stack}
+    aria-label={`${intelligence.targetTicker} target holders`}
+  >
     <div>
-      <h2 style={STYLES.title}>{intelligence.targetTicker} comparable holders</h2>
+      <h2 style={STYLES.title}>
+        {intelligence.targetTicker} mapped-asset holders
+      </h2>
       <div style={STYLES.muted}>
-        Firms are matched by actual comparable assets tagged to this Corgi fund.
-        Comparable exposure is the sum of known source portfolio percentages,
-        not a similarity score.
+        Firms are matched by mapped peer funds, reference assets, portfolio
+        constituents, or the Corgi fund itself. Mapped exposure is the sum of
+        known source portfolio percentages, not a similarity score.
       </div>
     </div>
     <div style={STYLES.summaryGrid}>
@@ -297,20 +300,38 @@ export const TargetHolderResults = ({
         </div>
         <div style={STYLES.muted}>
           {formatCount(intelligence.unmappedFirmCount)}{' '}
-          {intelligence.unmappedFirmCount === 1 ? 'unmapped firm' : 'unmapped firms'} without a CRM company link
+          {intelligence.unmappedFirmCount === 1
+            ? 'unmapped firm'
+            : 'unmapped firms'}{' '}
+          without a CRM company link
         </div>
       </div>
     </div>
     <div style={STYLES.tableWrap}>
-      <table style={STYLES.table} aria-label={`${intelligence.targetTicker} matching firms`}>
+      <table
+        style={STYLES.table}
+        aria-label={`${intelligence.targetTicker} matching firms`}
+      >
         <thead>
           <tr>
-            <th scope="col" style={STYLES.th}>Firm</th>
-            <th scope="col" style={STYLES.th}>Comparable assets</th>
-            <th scope="col" style={STYLES.th}>Comparable exposure</th>
-            <th scope="col" style={STYLES.th}>Portfolio</th>
-            <th scope="col" style={STYLES.th}>Company size</th>
-            <th scope="col" style={STYLES.th}>Contact history</th>
+            <th scope="col" style={STYLES.th}>
+              Firm
+            </th>
+            <th scope="col" style={STYLES.th}>
+              Mapped assets
+            </th>
+            <th scope="col" style={STYLES.th}>
+              Mapped exposure
+            </th>
+            <th scope="col" style={STYLES.th}>
+              Portfolio
+            </th>
+            <th scope="col" style={STYLES.th}>
+              Company size
+            </th>
+            <th scope="col" style={STYLES.th}>
+              Contact history
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -330,13 +351,15 @@ export const TargetHolderResults = ({
                 )}
                 <div style={STYLES.muted}>
                   {match.cik ? `CIK ${match.cik}` : 'CIK unavailable'} ·{' '}
-                  {formatDate(match.asOfDate)} · {match.coverage ?? 'Coverage unavailable'}
+                  {formatDate(match.asOfDate)} ·{' '}
+                  {match.coverage ?? 'Coverage unavailable'}
                 </div>
               </td>
               <td style={STYLES.td}>
-                {comparables(match) || 'No comparable asset labels'}
+                <TargetMappedAssets target={match} />
                 <div style={STYLES.muted}>
-                  {formatCount(match.distinctComparableAssets)} distinct comparable assets
+                  {formatCount(match.distinctComparableAssets)} distinct mapped{' '}
+                  assets
                 </div>
               </td>
               <td style={STYLES.td}>
@@ -349,10 +372,15 @@ export const TargetHolderResults = ({
                 </div>
               </td>
               <td style={STYLES.td}>
-                {Array.isArray(companySize(outreach, Boolean(match.crmCompanyId)))
-                  ? (companySize(outreach, Boolean(match.crmCompanyId)) as string[]).map((value) => (
-                      <div key={value}>{value}</div>
-                    ))
+                {Array.isArray(
+                  companySize(outreach, Boolean(match.crmCompanyId)),
+                )
+                  ? (
+                      companySize(
+                        outreach,
+                        Boolean(match.crmCompanyId),
+                      ) as string[]
+                    ).map((value) => <div key={value}>{value}</div>)
                   : companySize(outreach, Boolean(match.crmCompanyId))}
               </td>
               <td style={STYLES.td}>

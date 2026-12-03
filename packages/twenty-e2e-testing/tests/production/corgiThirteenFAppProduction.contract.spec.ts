@@ -7,6 +7,7 @@ import { expect, test } from '@playwright/test';
 import { buildSchema, parse, validate } from 'graphql';
 
 import {
+  INTELLIGENCE_VERSION,
   SEARCH_HOTFIX_VERSION,
   VERSION as DEPLOYMENT_VERSION,
   classifyDeploymentState,
@@ -26,6 +27,13 @@ const appPackage = JSON.parse(
     'utf8',
   ),
 ) as { version?: string };
+const appReadme = readFileSync(
+  join(
+    repositoryRoot,
+    'packages/twenty-apps/internal/corgi-thirteen-f/README.md',
+  ),
+  'utf8',
+);
 const verifier = readFileSync(
   join(__dirname, 'corgiThirteenFAppProduction.mjs'),
   'utf8',
@@ -82,7 +90,7 @@ const evaluateApplicationVariableHelper = (expression: string): unknown => {
 
 const APP_ID = '38ba5a6a-430e-455a-a27b-fba07af35944';
 const WORKSPACE_ID = 'eabf5d9d-fc99-4acb-b160-710ecb1db996';
-const RELEASE_VERSION = '0.5.0';
+const RELEASE_VERSION = '0.6.0';
 const PUBLISHED_VERSION = '0.3.0';
 const PREVIOUS_VERSION = '0.2.1';
 const PREVIOUS_STABLE_VERSION = '0.3.1';
@@ -214,6 +222,14 @@ const searchHotfixInstallation = {
   ...exactInstallation,
   version: SEARCH_HOTFIX_VERSION,
 };
+const intelligenceRegistration = {
+  ...exactRegistration,
+  latestAvailableVersion: INTELLIGENCE_VERSION,
+};
+const intelligenceInstallation = {
+  ...exactInstallation,
+  version: INTELLIGENCE_VERSION,
+};
 
 const position = (needle: string): number => {
   const index = workflow.indexOf(needle);
@@ -221,7 +237,7 @@ const position = (needle: string): number => {
   return index;
 };
 
-test('pins the exact v0.5.0 production tenant and native workspace identities', () => {
+test('pins the exact v0.6.0 production tenant and native workspace identities', () => {
   expect(workflow).toContain("if: github.ref == 'refs/heads/main'");
   expect(workflow).toContain('environment: production');
   expect(workflow).toContain('group: crm-production-deploy');
@@ -230,6 +246,12 @@ test('pins the exact v0.5.0 production tenant and native workspace identities', 
   expect(workflow).toContain(`CORGI_THIRTEEN_F_VERSION: ${RELEASE_VERSION}`);
   expect(DEPLOYMENT_VERSION).toBe(RELEASE_VERSION);
   expect(appPackage.version).toBe(RELEASE_VERSION);
+  expect(appReadme).toContain(
+    `Current private release: **${RELEASE_VERSION}**`,
+  );
+  expect(appReadme).toContain(
+    'falls through to the ordinary firm/security search',
+  );
 
   for (const identifier of EXPECTED_IDS) {
     expect(workflow).toContain(identifier);
@@ -436,6 +458,7 @@ test('classifies first install, rerun, and published-version upgrades safely', (
     [dashboardInstallation, dashboardRegistration],
     [historyInstallation, historyRegistration],
     [searchHotfixInstallation, searchHotfixRegistration],
+    [intelligenceInstallation, intelligenceRegistration],
   ]) {
     expect(
       classifyDeploymentState({
@@ -610,7 +633,7 @@ test('accepts only the exact failed v0.3.0 recovery pair', () => {
   }
 });
 
-test('verifies the v0.5.0 runtime and intelligence contracts without exporting the private TARBALL app', () => {
+test('verifies the v0.6.0 runtime and intelligence contracts without exporting the private TARBALL app', () => {
   expect(verifier).not.toContain('exportApplication');
   expect(verifier).not.toContain('assertManifest');
   expect(verifier).not.toContain('metadata.exportApplication');
@@ -629,13 +652,9 @@ test('verifies the v0.5.0 runtime and intelligence contracts without exporting t
   expect(verifier).toContain(
     "companyFrontComponent.name !== 'Company 13F holdings'",
   );
-  expect(verifier).toContain(
-    "openListFrontComponent.name !== 'Open 13F list'",
-  );
+  expect(verifier).toContain("openListFrontComponent.name !== 'Open 13F list'");
   expect(verifier).toContain('application.commandMenuItems.length !== 2');
-  expect(verifier).toContain(
-    "companyCommand.label !== 'View 13F holdings'",
-  );
+  expect(verifier).toContain("companyCommand.label !== 'View 13F holdings'");
   expect(verifier).toContain("browseCommand.label !== 'Browse 13F list'");
   expect(verifier).toContain('application.logicFunctions.length !== 1');
   expect(verifier).toContain("logicFunction.name !== 'thirteen-f-query'");
@@ -660,7 +679,15 @@ test('verifies the v0.5.0 runtime and intelligence contracts without exporting t
   expect(verifier).toContain('role.permissionFlags.length !== 0');
   expect(verifier).toContain("action: 'targetHolders'");
   expect(verifier).toContain("action: 'firmTargets'");
-  expect(verifier).toContain("targetTicker: 'CHYG'");
+  expect(verifier).toContain("const TARGET_TICKERS = ['CHYG', 'GPTZ']");
+  expect(verifier).toContain("target.mappingMode !== 'NORMALIZED_DICTIONARY'");
+  expect(verifier).toContain('target.mappingSetVersion');
+  expect(verifier).toContain('asset.mappingRelationship');
+  expect(verifier).toContain('asset.mappingSource');
+  expect(verifier).toContain('asset.mappingRank');
+  expect(verifier).toContain('asset.mappingConfidence');
+  expect(verifier).toContain('asset.mappingWeightPercent');
+  expect(verifier).toContain('asset.mappingRationale');
   expect(verifier).not.toContain('UPLOAD_FILE');
 });
 

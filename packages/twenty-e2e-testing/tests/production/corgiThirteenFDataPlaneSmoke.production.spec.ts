@@ -5,6 +5,7 @@ const APPROVED_WORKSPACE_ID = 'eabf5d9d-fc99-4acb-b160-710ecb1db996';
 const APPROVED_WORKSPACE_NAME = 'Corgi ETF';
 const DATA_PLANE_PATH = '/s/thirteen-f/query';
 const STABLE_TICKER_QUERY = 'ITA';
+const TARGET_TICKERS = ['CHYG', 'GPTZ'] as const;
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const DATE_PATTERN = /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/;
@@ -88,11 +89,21 @@ type TargetHolder = {
   firmId?: string;
   targetTicker?: string;
   crmCompanyId?: string | null;
+  mappingSetVersion?: string | null;
+  mappingMode?: string;
+  distinctComparableAssets?: number;
+  comparableAssets?: Array<{
+    securityId?: string;
+    mappingRelationship?: string;
+    mappingSource?: string;
+    mappingRank?: number | null;
+    mappingConfidence?: string | null;
+    mappingWeightPercent?: string | null;
+    mappingRationale?: string | null;
+  }>;
 };
 
-type FirmTarget = {
-  targetTicker?: string;
-};
+type FirmTarget = TargetHolder;
 
 type OutreachSummaries = {
   items?: Array<{ companyId?: string }>;
@@ -150,6 +161,40 @@ const proveTenant = async (page: Page, origin: string): Promise<void> => {
 
 const assertNoRawFileArtifacts = (value: unknown): void => {
   expect(JSON.stringify(value)).not.toMatch(RAW_FILE_ARTIFACT_PATTERN);
+};
+
+const assertTargetMapping = (
+  target: TargetHolder | undefined,
+  targetTicker: (typeof TARGET_TICKERS)[number],
+): void => {
+  expect(target?.targetTicker).toBe(targetTicker);
+  expect(target?.mappingMode).toBe('NORMALIZED_DICTIONARY');
+  expect(target?.mappingSetVersion).toEqual(expect.any(String));
+  expect(target?.mappingSetVersion?.length).toBeGreaterThan(0);
+  expect(target?.distinctComparableAssets).toBeGreaterThan(0);
+  expect(target?.comparableAssets?.length).toBeGreaterThan(0);
+  for (const asset of target?.comparableAssets ?? []) {
+    expect(asset.securityId).toMatch(UUID_PATTERN);
+    expect(asset.mappingRelationship).toMatch(
+      /^(?:PEER_FUND|REFERENCE_ASSET|PORTFOLIO_CONSTITUENT|SELF_FUND)$/,
+    );
+    expect(asset.mappingSource).toMatch(
+      /^(?:CURATED|LEGACY_TAG|COMPETITORS_MAP|FUND_METADATA|LATEST_HOLDINGS|TWELVE_DATA_CATEGORY)$/,
+    );
+    expect(asset.mappingRank).toBeGreaterThanOrEqual(1);
+    const confidence = Number(asset.mappingConfidence);
+    expect(Number.isFinite(confidence)).toBe(true);
+    expect(confidence).toBeGreaterThanOrEqual(0);
+    expect(confidence).toBeLessThanOrEqual(1);
+    if (asset.mappingWeightPercent !== null) {
+      const weight = Number(asset.mappingWeightPercent);
+      expect(Number.isFinite(weight)).toBe(true);
+      expect(weight).toBeGreaterThan(0);
+      expect(weight).toBeLessThanOrEqual(100);
+    }
+    expect(asset.mappingRationale).toEqual(expect.any(String));
+    expect(asset.mappingRationale?.length).toBeGreaterThan(0);
+  }
 };
 
 test.describe.configure({ retries: 0 });
@@ -284,47 +329,57 @@ test('serves native firm and reverse-holding data through the authenticated CRM 
     expect(holding.asOfDate).toBe(asOfDate);
   }
 
-  let targetCursor: string | undefined;
-  let firstTargetHolder: TargetHolder | undefined;
   let linkedTargetHolder: TargetHolder | undefined;
+  for (const targetTicker of TARGET_TICKERS) {
+    let targetCursor: string | undefined;
+    let firstTargetHolder: TargetHolder | undefined;
 
-  for (
-    let pageNumber = 0;
-    pageNumber < 5 && !linkedTargetHolder;
-    pageNumber += 1
-  ) {
-    const targetHolders = await query<PageEnvelope<TargetHolder>>(
-      {
-        action: 'targetHolders',
-        targetTicker: 'CHYG',
-        limit: 100,
-        ...(targetCursor ? { cursor: targetCursor } : {}),
-      },
-      'CHYG target holders',
+    for (let pageNumber = 0; pageNumber < 5; pageNumber += 1) {
+      const targetHolders = await query<PageEnvelope<TargetHolder>>(
+        {
+          action: 'targetHolders',
+          targetTicker,
+          limit: 100,
+          ...(targetCursor ? { cursor: targetCursor } : {}),
+        },
+        `${targetTicker} target holders`,
+      );
+
+      expect(targetHolders.totalCount).toBeGreaterThan(0);
+      expect(targetHolders.items?.length).toBeGreaterThan(0);
+      for (const targetHolder of targetHolders.items ?? []) {
+        assertTargetMapping(targetHolder, targetTicker);
+      }
+      firstTargetHolder ??= targetHolders.items?.[0];
+      if (targetTicker === 'CHYG') {
+        linkedTargetHolder ??= targetHolders.items?.find(
+          ({ crmCompanyId }) => typeof crmCompanyId === 'string',
+        );
+      }
+
+      if (
+        !targetHolders.pageInfo?.hasNextPage ||
+        targetTicker !== 'CHYG' ||
+        linkedTargetHolder
+      ) {
+        break;
+      }
+      expect(targetHolders.pageInfo.endCursor).toEqual(expect.any(String));
+      targetCursor = targetHolders.pageInfo.endCursor ?? undefined;
+    }
+
+    expect(firstTargetHolder?.firmId).toMatch(UUID_PATTERN);
+    assertTargetMapping(firstTargetHolder, targetTicker);
+
+    const firmTargets = await query<FirmTarget[]>(
+      { action: 'firmTargets', firmId: firstTargetHolder!.firmId },
+      `${targetTicker} firm targets`,
     );
-
-    expect(targetHolders.totalCount).toBeGreaterThan(0);
-    expect(targetHolders.items?.length).toBeGreaterThan(0);
-    firstTargetHolder ??= targetHolders.items?.[0];
-    linkedTargetHolder ??= targetHolders.items?.find(
-      ({ crmCompanyId }) => typeof crmCompanyId === 'string',
+    assertTargetMapping(
+      firmTargets.find((target) => target.targetTicker === targetTicker),
+      targetTicker,
     );
-
-    if (!targetHolders.pageInfo?.hasNextPage) break;
-    expect(targetHolders.pageInfo.endCursor).toEqual(expect.any(String));
-    targetCursor = targetHolders.pageInfo.endCursor ?? undefined;
   }
-
-  expect(firstTargetHolder?.firmId).toMatch(UUID_PATTERN);
-  expect(firstTargetHolder?.targetTicker).toBe('CHYG');
-
-  const firmTargets = await query<FirmTarget[]>(
-    { action: 'firmTargets', firmId: firstTargetHolder!.firmId },
-    '13F firm targets',
-  );
-  expect(firmTargets.some(({ targetTicker }) => targetTicker === 'CHYG')).toBe(
-    true,
-  );
 
   expect(linkedTargetHolder?.crmCompanyId).toMatch(UUID_PATTERN);
   const outreachResponse = await page.request.post(

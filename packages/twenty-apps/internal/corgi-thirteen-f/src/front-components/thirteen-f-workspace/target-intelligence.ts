@@ -1,5 +1,6 @@
 import { callThirteenFRoute } from 'src/front-components/thirteen-f-workspace/client';
 import { callCompanyOutreachSummaries } from 'src/front-components/thirteen-f-workspace/company-outreach-client';
+import { parseTargetFirmMatchesPage } from 'src/front-components/thirteen-f-workspace/target-mapping-contract';
 import type {
   CompanyOutreachSummary,
   PageEnvelope,
@@ -25,12 +26,12 @@ type Dependencies = {
 
 const defaultDependencies: Dependencies = {
   queryTargetHolders: ({ targetTicker, cursor, limit }) =>
-    callThirteenFRoute<PageEnvelope<TargetFirmMatch>>({
+    callThirteenFRoute<unknown>({
       action: 'targetHolders',
       targetTicker,
       ...(cursor ? { cursor } : {}),
       limit,
-    }),
+    }).then(parseTargetFirmMatchesPage),
   queryCompanySummaries: callCompanyOutreachSummaries,
 };
 
@@ -49,11 +50,13 @@ export const loadTargetIntelligence = async (
   let cursor: string | undefined;
   let totalCount: number | null = null;
   for (let pageNumber = 0; pageNumber < MAX_PAGES; pageNumber += 1) {
-    const page = await dependencies.queryTargetHolders({
-      targetTicker,
-      ...(cursor ? { cursor } : {}),
-      limit: PAGE_SIZE,
-    });
+    const page = parseTargetFirmMatchesPage(
+      await dependencies.queryTargetHolders({
+        targetTicker,
+        ...(cursor ? { cursor } : {}),
+        limit: PAGE_SIZE,
+      }),
+    );
     if (
       !Number.isSafeInteger(page.totalCount) ||
       page.totalCount < 0 ||

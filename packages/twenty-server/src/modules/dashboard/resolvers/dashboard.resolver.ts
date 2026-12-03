@@ -8,7 +8,9 @@ import { UUIDScalarType } from 'src/engine/api/graphql/workspace-schema-builder/
 import { getWorkspaceAuthContext } from 'src/engine/core-modules/auth/storage/workspace-auth-context.storage';
 import { ResolverValidationPipe } from 'src/engine/core-modules/graphql/pipes/resolver-validation.pipe';
 import { NoPermissionGuard } from 'src/engine/guards/no-permission.guard';
+import { NoImpersonationGuard } from 'src/engine/guards/no-impersonation.guard';
 import { SettingsPermissionGuard } from 'src/engine/guards/settings-permission.guard';
+import { UserAuthGuard } from 'src/engine/guards/user-auth.guard';
 import { WorkspaceAuthGuard } from 'src/engine/guards/workspace-auth.guard';
 import { PageLayoutGraphqlApiExceptionFilter } from 'src/engine/metadata-modules/page-layout/utils/page-layout-graphql-api-exception.filter';
 import { DuplicatedDashboardDTO } from 'src/modules/dashboard/dtos/duplicated-dashboard.dto';
@@ -31,7 +33,7 @@ export class DashboardResolver {
   ) {}
 
   @Query(() => DefaultDashboardDTO, { nullable: true })
-  @UseGuards(NoPermissionGuard)
+  @UseGuards(UserAuthGuard, NoPermissionGuard)
   async defaultDashboard(): Promise<DefaultDashboardDTO | null> {
     return this.dashboardDefaultService.getDefaultDashboard(
       getWorkspaceAuthContext(),
@@ -39,7 +41,11 @@ export class DashboardResolver {
   }
 
   @Mutation(() => DefaultDashboardDTO)
-  @UseGuards(SettingsPermissionGuard(PermissionFlagType.WORKSPACE))
+  @UseGuards(
+    UserAuthGuard,
+    NoImpersonationGuard,
+    SettingsPermissionGuard(PermissionFlagType.WORKSPACE),
+  )
   async setDefaultDashboard(
     @Args('id', { type: () => UUIDScalarType }) id: string,
   ): Promise<DefaultDashboardDTO> {

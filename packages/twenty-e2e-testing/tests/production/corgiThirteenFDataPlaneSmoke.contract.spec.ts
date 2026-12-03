@@ -91,19 +91,22 @@ test('renders the authenticated native page after the data-plane smoke', () => {
   expect(frontComponentSmoke).toContain('input[aria-label="Search 13F data"]');
   expect(frontComponentSmoke).toContain("const TARGET_TICKER = 'CHYG'");
   expect(frontComponentSmoke).toContain(
-    '`${TARGET_TICKER} comparable holders`',
+    '`${TARGET_TICKER} mapped-asset holders`',
   );
   expect(frontComponentSmoke).toContain('`${TARGET_TICKER} matching firms`');
   expect(frontComponentSmoke).toContain(
     '/contacted among available outreach profiles/',
   );
   expect(frontComponentSmoke).toContain(
-    "'Comparable exposure (not a similarity score)'",
+    "'Mapped exposure (not a similarity score)'",
   );
   expect(frontComponentSmoke).toContain("'Portfolio scale'");
   expect(frontComponentSmoke).toContain("'CRM firm size'");
   expect(frontComponentSmoke).toContain("name: 'Company 13F intelligence'");
   expect(frontComponentSmoke).toContain("name: 'Relevant Corgi target funds'");
+  expect(frontComponentSmoke).toContain('Reference asset');
+  expect(frontComponentSmoke).toContain('Portfolio constituent');
+  expect(frontComponentSmoke).toContain('^Dictionary');
   expect(frontComponentSmoke).toContain(
     'const COMPANY_PAGE_TAB_UNIVERSAL_IDENTIFIER =',
   );
@@ -140,6 +143,11 @@ test('proves the exact tenant and native firm-first journeys through the CRM app
   }
   expect(smoke).toContain("'/s/outreach/company-summaries'");
   expect(smoke).toContain("const STABLE_TICKER_QUERY = 'ITA'");
+  expect(smoke).toContain("const TARGET_TICKERS = ['CHYG', 'GPTZ']");
+  expect(smoke).toContain("mappingMode).toBe('NORMALIZED_DICTIONARY')");
+  expect(smoke).toContain('mappingSetVersion');
+  expect(smoke).toContain('mappingRelationship');
+  expect(smoke).toContain('mappingConfidence');
   expect(smoke).toContain('MINIMUM_COUNTS');
   expect(smoke).toContain('assertNoRawFileArtifacts');
   expect(smoke).toContain('RAW_FILE_ARTIFACT_PATTERN');

@@ -73,6 +73,8 @@ const outreach: CompanyOutreachSummary = {
 
 const target: FirmTargetSummary = {
   targetTicker: 'CHYG',
+  mappingSetVersion: '2026-12-03.1',
+  mappingMode: 'NORMALIZED_DICTIONARY',
   asOfDate: '2026-06-30',
   dateBasis: 'LEGACY_AS_OF_UNVERIFIED',
   coverage: 'PARTIAL',
@@ -86,6 +88,12 @@ const target: FirmTargetSummary = {
       reportedValueUnit: 'USD',
       portfolioPercent: '2.5',
       ownershipPercent: '0.1',
+      mappingRelationship: 'PEER_FUND',
+      mappingSource: 'CURATED',
+      mappingRank: 1,
+      mappingConfidence: '0.95',
+      mappingWeightPercent: null,
+      mappingRationale: 'Reviewed high-yield peer',
     },
   ],
   distinctComparableAssets: 1,
@@ -153,6 +161,37 @@ describe('company 13F experience', () => {
     expect(html).toContain('CHYG');
     expect(html).toContain('SHYG');
     expect(html).toContain('2.5%');
+    expect(html).toContain('Peer fund');
+    expect(html).toContain('Curated · Confidence 95% · Rank 1');
+    expect(html).toContain('Dictionary 2026-12-03.1');
+  });
+
+  it('labels a reference asset as a reference rather than a peer fund', () => {
+    const referenceTarget: FirmTargetSummary = {
+      ...target,
+      targetTicker: 'ICEE',
+      comparableAssets: [
+        {
+          ...target.comparableAssets[0]!,
+          ticker: 'KWH',
+          mappingRelationship: 'REFERENCE_ASSET',
+          mappingConfidence: '0.9',
+          mappingRationale:
+            'Relevant power-infrastructure input, explicitly not a data-center peer fund',
+        },
+      ],
+    };
+    const html = renderToStaticMarkup(
+      <CompanyThirteenFContext
+        outreach={outreach}
+        targets={[referenceTarget]}
+      />,
+    );
+
+    expect(html).toContain('Reference asset');
+    expect(html).not.toContain('<strong>Peer fund</strong>');
+    expect(html).toContain('Relevant power-infrastructure input');
+    expect(html).toContain('Exposure 2.5%');
   });
 
   it('resolves the installed standalone page ID instead of navigating with the universal ID', async () => {
