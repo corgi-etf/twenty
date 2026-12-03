@@ -1,7 +1,10 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
-import { CompanyThirteenFContext } from 'src/front-components/company-thirteen-f.front-component';
+import {
+  CompanyThirteenFContext,
+  createCompanyThirteenFRequestTracker,
+} from 'src/front-components/company-thirteen-f.front-component';
 import { resolveInstalledThirteenFPageLayoutId } from 'src/front-components/open-thirteen-f-list.front-component';
 import { latestAvailableFirmPeriod } from 'src/front-components/thirteen-f-workspace/periods';
 import { FirmHoldings } from 'src/front-components/thirteen-f-workspace/views';
@@ -153,5 +156,38 @@ describe('company 13F experience', () => {
     await expect(
       resolveInstalledThirteenFPageLayoutId(async () => []),
     ).resolves.toBeNull();
+  });
+
+  it('invalidates company and holdings requests when the open company changes', () => {
+    const tracker = createCompanyThirteenFRequestTracker();
+    const firstCompanyRequest = tracker.reset();
+    const firstPageRequest = tracker.startLoadMore('cursor-one');
+
+    expect(firstPageRequest).not.toBeNull();
+    expect(tracker.isCurrent(firstCompanyRequest)).toBe(true);
+    expect(tracker.isLoadMoreCurrent(firstPageRequest!)).toBe(true);
+
+    const secondCompanyRequest = tracker.reset();
+
+    expect(tracker.isCurrent(firstCompanyRequest)).toBe(false);
+    expect(tracker.isLoadMoreCurrent(firstPageRequest!)).toBe(false);
+    expect(tracker.isCurrent(secondCompanyRequest)).toBe(true);
+  });
+
+  it('allows one load-more request at a time without stale cleanup clearing its successor', () => {
+    const tracker = createCompanyThirteenFRequestTracker();
+    tracker.reset();
+    const firstPageRequest = tracker.startLoadMore('cursor-one');
+
+    expect(firstPageRequest).not.toBeNull();
+    expect(tracker.startLoadMore('cursor-one')).toBeNull();
+    expect(tracker.finishLoadMore(firstPageRequest!)).toBe(true);
+
+    const secondPageRequest = tracker.startLoadMore('cursor-two');
+
+    expect(secondPageRequest).not.toBeNull();
+    expect(tracker.finishLoadMore(firstPageRequest!)).toBe(false);
+    expect(tracker.isLoadMoreCurrent(secondPageRequest!)).toBe(true);
+    expect(tracker.finishLoadMore(secondPageRequest!)).toBe(true);
   });
 });

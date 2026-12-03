@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { defineFrontComponent } from 'twenty-sdk/define';
 import { useRecordId } from 'twenty-sdk/front-component';
 
@@ -108,6 +108,44 @@ const methodSummary = (outreach: CompanyOutreachSummary) => {
   return used.length > 0 ? used.join(' · ') : 'No methods logged';
 };
 
+type CompanyThirteenFLoadMoreRequest = {
+  generation: number;
+  key: string;
+};
+
+export const createCompanyThirteenFRequestTracker = () => {
+  let generation = 0;
+  let loadMoreRequest: CompanyThirteenFLoadMoreRequest | null = null;
+
+  const isLoadMoreCurrent = (request: CompanyThirteenFLoadMoreRequest) =>
+    request.generation === generation &&
+    request.generation === loadMoreRequest?.generation &&
+    request.key === loadMoreRequest.key;
+
+  return {
+    reset: () => {
+      generation += 1;
+      loadMoreRequest = null;
+      return generation;
+    },
+    isCurrent: (requestGeneration: number) =>
+      requestGeneration === generation,
+    startLoadMore: (
+      key: string,
+    ): CompanyThirteenFLoadMoreRequest | null => {
+      if (loadMoreRequest) return null;
+      loadMoreRequest = { generation, key };
+      return loadMoreRequest;
+    },
+    isLoadMoreCurrent,
+    finishLoadMore: (request: CompanyThirteenFLoadMoreRequest) => {
+      if (!isLoadMoreCurrent(request)) return false;
+      loadMoreRequest = null;
+      return true;
+    },
+  };
+};
+
 export const CompanyThirteenFContext = ({
   outreach,
   targets,
@@ -208,6 +246,7 @@ export const CompanyThirteenFContext = ({
 
 export const CompanyThirteenF = () => {
   const companyId = useRecordId();
+  const requestTracker = useRef(createCompanyThirteenFRequestTracker());
   const [firm, setFirm] = useState<FirmDetail | null>(null);
   const [holdings, setHoldings] = useState<Holding[]>([]);
   const [selectedPeriod, setSelectedPeriod] = useState<
@@ -227,24 +266,38 @@ export const CompanyThirteenF = () => {
   >('loading');
 
   useEffect(() => {
+    const requestGeneration = requestTracker.current.reset();
+    setFirm(null);
+    setHoldings([]);
+    setSelectedPeriod(undefined);
+    setNextCursor(undefined);
+    setHasNextPage(false);
+    setTotalCount(0);
+    setTotalReportedValue(null);
+    setTargets([]);
+    setOutreach(null);
+    setLoadingMore(false);
+
     if (!companyId) {
       setStatus('missing');
       return;
     }
-    let active = true;
+    setStatus('loading');
     callThirteenFRoute<CompanySummary>({ action: 'company', companyId })
       .then(async (companySummary) => {
+        if (!requestTracker.current.isCurrent(requestGeneration)) return;
         if (!companySummary) {
-          if (active) setStatus('missing');
+          setStatus('missing');
           return;
         }
         const firmResult = await callThirteenFRoute<FirmDetail>({
           action: 'firm',
           firmId: companySummary.thirteenFFirmId,
         });
+        if (!requestTracker.current.isCurrent(requestGeneration)) return;
         const period = latestAvailableFirmPeriod(firmResult.filingHistory);
         if (!period) {
-          if (active) setStatus('no-sec');
+          setStatus('no-sec');
           return;
         }
         const [holdingsResult, targetResult, outreachResult] = await Promise.all([
@@ -262,7 +315,7 @@ export const CompanyThirteenF = () => {
           }),
           callCompanyOutreachSummaries([companyId]).catch(() => []),
         ]);
-        if (!active) return;
+        if (!requestTracker.current.isCurrent(requestGeneration)) return;
         setFirm(firmResult);
         setSelectedPeriod(period);
         setHoldings(holdingsResult.items);
@@ -275,10 +328,14 @@ export const CompanyThirteenF = () => {
         setStatus('ready');
       })
       .catch(() => {
-        if (active) setStatus('error');
+        if (requestTracker.current.isCurrent(requestGeneration)) {
+          setStatus('error');
+        }
       });
     return () => {
-      active = false;
+      if (requestTracker.current.isCurrent(requestGeneration)) {
+        requestTracker.current.reset();
+      }
     };
   }, [companyId]);
 
@@ -291,6 +348,15 @@ export const CompanyThirteenF = () => {
       loadingMore
     )
       return;
+    const request = requestTracker.current.startLoadMore(
+      [
+        firm.id,
+        selectedPeriod.asOfDate,
+        selectedPeriod.dateBasis,
+        nextCursor,
+      ].join(':'),
+    );
+    if (!request) return;
     setLoadingMore(true);
     try {
       const page = await callThirteenFRoute<HoldingsPageEnvelope>({
@@ -302,15 +368,20 @@ export const CompanyThirteenF = () => {
         limit: 100,
         order: 'value_desc',
       });
+      if (!requestTracker.current.isLoadMoreCurrent(request)) return;
       setHoldings((current) => [...current, ...page.items]);
       setTotalCount(page.totalCount);
       setTotalReportedValue(page.totalReportedValue);
       setNextCursor(page.pageInfo.endCursor ?? undefined);
       setHasNextPage(Boolean(page.pageInfo.hasNextPage));
     } catch {
-      setStatus('error');
+      if (requestTracker.current.isLoadMoreCurrent(request)) {
+        setStatus('error');
+      }
     } finally {
-      setLoadingMore(false);
+      if (requestTracker.current.finishLoadMore(request)) {
+        setLoadingMore(false);
+      }
     }
   };
 
