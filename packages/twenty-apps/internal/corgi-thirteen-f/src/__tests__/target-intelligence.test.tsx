@@ -43,7 +43,10 @@ const match = (index: number): TargetFirmMatch => ({
   totalReportedValue: '4000000',
 });
 
-const summary = (index: number, contacted: boolean): CompanyOutreachSummary => ({
+const summary = (
+  index: number,
+  contacted: boolean,
+): CompanyOutreachSummary => ({
   companyId: companyId(index),
   profile: {
     name: `Firm ${index}`,
@@ -80,11 +83,10 @@ describe('target intelligence', () => {
   });
 
   it('loads every target-holder page, batches linked companies, and keeps honest denominators', async () => {
-    const firstItems = Array.from({ length: 100 }, (_, index) => match(index + 1));
-    const secondItems = [
-      match(101),
-      { ...match(102), crmCompanyId: null },
-    ];
+    const firstItems = Array.from({ length: 100 }, (_, index) =>
+      match(index + 1),
+    );
+    const secondItems = [match(101), { ...match(102), crmCompanyId: null }];
     const queryTargetHolders = vi
       .fn<
         (input: {
@@ -126,10 +128,9 @@ describe('target intelligence', () => {
       cursor: 'page-2',
       limit: 100,
     });
-    expect(queryCompanySummaries.mock.calls.map(([ids]) => ids.length)).toEqual([
-      100,
-      1,
-    ]);
+    expect(queryCompanySummaries.mock.calls.map(([ids]) => ids.length)).toEqual(
+      [100, 1],
+    );
     expect(intelligence).toMatchObject({
       totalCount: 102,
       linkedCompanyCount: 101,
@@ -211,6 +212,61 @@ describe('target intelligence', () => {
         },
         body: JSON.stringify({ companyIds: [companyId(1)] }),
       }),
+    );
+  });
+
+  it.each([
+    ['invalid company id', { companyId: 'not-a-uuid' }],
+    ['missing profile', { profile: null }],
+    [
+      'negative employees',
+      { profile: { ...summary(1, true).profile, employees: -1 } },
+    ],
+    ['fractional count', { totalCount: 1.5 }],
+    ['invalid nullable date', { lastContactedAt: 'not-a-date' }],
+    [
+      'negative method count',
+      {
+        methodCounts: {
+          ...summary(1, true).methodCounts,
+          email: -1,
+        },
+      },
+    ],
+  ])('rejects a malformed outreach item: %s', async (_label, patch) => {
+    const malformed = { ...summary(1, true), ...patch };
+    const fetcher = vi.fn().mockResolvedValue(
+      new globalThis.Response(JSON.stringify({ items: [malformed] }), {
+        status: 200,
+      }),
+    );
+
+    await expect(
+      callCompanyOutreachSummaries([companyId(1)], {
+        apiUrl: 'https://crm.example.test',
+        accessToken: 'twenty-user-token',
+        fetcher,
+      }),
+    ).rejects.toThrow('company_outreach_response_malformed');
+  });
+
+  it('rejects unrequested and duplicate company summaries', async () => {
+    const call = (items: CompanyOutreachSummary[]) =>
+      callCompanyOutreachSummaries([companyId(1)], {
+        apiUrl: 'https://crm.example.test',
+        accessToken: 'twenty-user-token',
+        fetcher: vi
+          .fn()
+          .mockResolvedValue(
+            new globalThis.Response(JSON.stringify({ items }), { status: 200 }),
+          ),
+      });
+
+    await expect(call([summary(2, true)])).rejects.toThrow(
+      'company_outreach_response_malformed',
+    );
+    await expect(call([summary(1, true), summary(1, false)])).rejects.toThrow(
+      'company_outreach_response_malformed',
     );
   });
 
