@@ -31,7 +31,7 @@ export class DashboardResolver {
   ) {}
 
   @Query(() => DefaultDashboardDTO, { nullable: true })
-  @UseGuards(SettingsPermissionGuard(PermissionFlagType.WORKSPACE))
+  @UseGuards(NoPermissionGuard)
   async defaultDashboard(): Promise<DefaultDashboardDTO | null> {
     return this.dashboardDefaultService.getDefaultDashboard(
       getWorkspaceAuthContext(),
