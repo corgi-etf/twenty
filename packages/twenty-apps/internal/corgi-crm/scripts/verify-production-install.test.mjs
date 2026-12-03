@@ -325,11 +325,11 @@ describe('production Telegram application verification', () => {
 });
 
 describe('application release contract', () => {
-  it('uses a new immutable app version for meeting and Telegram capability', async () => {
+  it('uses a new immutable app version for outreach intelligence', async () => {
     const packageJson = JSON.parse(
       await fs.readFile(new URL('../package.json', import.meta.url), 'utf8'),
     );
-    assert.equal(packageJson.version, '1.3.0');
+    assert.equal(packageJson.version, '1.4.0');
   });
 
   it('resolves exact custom object universal identifiers from live metadata', () => {
