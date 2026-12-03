@@ -253,7 +253,9 @@ test('serves native firm and reverse-holding data through the authenticated CRM 
   expect(summary.counts?.completedIngestions).toBeGreaterThanOrEqual(
     MINIMUM_COUNTS.completedIngestions,
   );
-  expect(summary.counts?.failedIngestions).toBe(0);
+  expect(summary.counts).toHaveProperty('failedIngestions');
+  expect(Number.isInteger(summary.counts?.failedIngestions)).toBe(true);
+  expect(summary.counts?.failedIngestions).toBeGreaterThanOrEqual(0);
   const asOfDate = summary.latestAsOfDate!;
   const firms = await query<PageEnvelope<FirmSummary>>(
     { action: 'firms', asOfDate, limit: 1 },

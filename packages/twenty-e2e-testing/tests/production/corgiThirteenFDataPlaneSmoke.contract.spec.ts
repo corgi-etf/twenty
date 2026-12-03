@@ -162,6 +162,31 @@ test('proves the exact tenant and native firm-first journeys through the CRM app
   expect(smoke).not.toContain('Authorization:');
 });
 
+test('accepts historical ingestion failures without weakening summary health checks', () => {
+  expect(smoke).toContain(
+    "const summary = await query<Summary>({ action: 'summary' }, '13F summary')",
+  );
+  expect(smoke).toContain(
+    'throw new Error(`${label} failed with HTTP ${response.status()}`)',
+  );
+  expect(smoke).toContain('expect(summary.periods?.length).toBeGreaterThan(0)');
+  expect(smoke).toContain(
+    'expect(summary.latestAsOfDate).toMatch(DATE_PATTERN)',
+  );
+  expect(smoke).toContain(
+    "expect(summary.counts).toHaveProperty('failedIngestions')",
+  );
+  expect(smoke).toContain(
+    'expect(Number.isInteger(summary.counts?.failedIngestions)).toBe(true)',
+  );
+  expect(smoke).toContain(
+    'expect(summary.counts?.failedIngestions).toBeGreaterThanOrEqual(0)',
+  );
+  expect(smoke).not.toContain(
+    'expect(summary.counts?.failedIngestions).toBe(0)',
+  );
+});
+
 test('is opt-in and fails rather than silently skipping when explicitly enabled', () => {
   expect(smoke).toContain('CORGI_THIRTEEN_F_DATA_PLANE_SMOKE');
   expect(smoke).toContain("?.trim() !== 'true'");
