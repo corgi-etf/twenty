@@ -729,7 +729,7 @@ test('preserves unrelated application fields and keeps email body on the outreac
           fieldMetadataId: emailBody.id,
           isVisible: true,
           position: 6,
-          size: 180,
+          size: 600,
         },
         {
           id: 'all-outreach-note-targets-view-field-id',
@@ -882,7 +882,7 @@ test('adds and reorders email body only in workspace-owned outreach activity tab
       viewId: 'outreach-table-missing-email-body-id',
       isVisible: true,
       position: 6,
-      size: 250,
+      size: 600,
     },
   );
   assert.deepEqual(
@@ -891,7 +891,7 @@ test('adds and reorders email body only in workspace-owned outreach activity tab
     ),
     {
       id: 'stale-email-body-view-field-id',
-      update: { isVisible: true, position: 6 },
+      update: { isVisible: true, position: 6, size: 600 },
     },
   );
   assert.equal(
@@ -909,13 +909,13 @@ test('adds and reorders email body only in workspace-owned outreach activity tab
       fieldMetadataId: emailBody.id,
       isVisible: true,
       position: 6,
-      size: 250,
+      size: 600,
     });
   Object.assign(
     converged.views
       .find(({ id }) => id === 'outreach-table-stale-email-body-id')!
       .viewFields.find(({ id }) => id === 'stale-email-body-view-field-id')!,
-    { isVisible: true, position: 6 },
+    { isVisible: true, position: 6, size: 600 },
   );
   const convergedPlan = buildWorkspaceConfigPlan(converged);
   assert.ok(convergedPlan.layout);
@@ -1213,9 +1213,11 @@ test('converges company and Follow-ups column widths', () => {
         size:
           field.name === 'company'
             ? 210
-            : field.name === 'emailBody' || field.name === 'notes'
-              ? 250
-              : 150,
+            : field.name === 'emailBody'
+              ? 600
+              : field.name === 'notes'
+                ? 250
+                : 150,
       })),
   );
   assert.ok(

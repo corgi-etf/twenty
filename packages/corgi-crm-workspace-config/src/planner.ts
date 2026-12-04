@@ -176,7 +176,8 @@ const personViewFieldSize = (fieldName: string): number => {
 
 const followUpViewFieldSize = (fieldName: string): number => {
   if (fieldName === 'company') return 210;
-  if (fieldName === 'emailBody' || fieldName === 'notes') return 250;
+  if (fieldName === 'emailBody') return 600;
+  if (fieldName === 'notes') return 250;
 
   return 150;
 };
@@ -1388,13 +1389,22 @@ export const buildWorkspaceConfigPlan = (
       } else if (
         existing &&
         (existing.isVisible !== position >= 0 ||
-          (position >= 0 && existing.position !== position))
+          (position >= 0 && existing.position !== position) ||
+          (field.name === 'emailBody' &&
+            existing.size !== followUpViewFieldSize(field.name)))
       ) {
         viewFieldUpdates.push({
           id: existing.id,
           update: {
             isVisible: position >= 0,
-            ...(position >= 0 ? { position } : {}),
+            ...(position >= 0
+              ? {
+                  position,
+                  ...(field.name === 'emailBody'
+                    ? { size: followUpViewFieldSize(field.name) }
+                    : {}),
+                }
+              : {}),
           },
         });
       }
