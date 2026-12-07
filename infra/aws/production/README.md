@@ -139,8 +139,13 @@ required.
 ### External Corgi Dialer release pipeline
 
 `crm-production-dialer-release` packages the independently versioned
-`Corgi-Star/corgi-dialer` repository through AWS CodePipeline and two isolated
-CodeBuild projects. It does not use GitHub Actions or the CRM application build.
+`Corgi-ETF/corgi-dialer` release mirror through AWS CodePipeline and two isolated
+CodeBuild projects. The mirror is the Corgi-controlled release transport because
+the deployment identity has read-only access to the private
+`Corgi-Star/corgi-dialer` upstream. It does not use GitHub Actions or the CRM
+application build. Package metadata and the package-owned release contract must
+continue to identify `Corgi-Star/corgi-dialer` as the upstream source; release
+evidence records both that upstream identity and the actual mirror repository.
 The source tag is the release approval: the trusted package build accepts only
 one exact stable `vMAJOR.MINOR.PATCH` tag at the source commit, requires the
 package version and application ID to match, launches a pinned compatible local
@@ -149,11 +154,17 @@ versioned maintenance bucket. The deploy build receives only that `.release`
 artifact, revalidates it against the append-only evidence, and installs the exact
 version without running package lifecycle scripts.
 
+Upstream changes are never deployed from a moving branch. They are reviewed and
+merged into the release mirror, assigned a new package version, and published
+with a new annotated semantic-version tag. That tag is the only automatic AWS
+trigger. This preserves independent package updates without granting production
+deployment authority to an upstream branch push.
+
 The initial Terraform defaults are intentionally inert:
 
 - `dialer_release_auto_trigger_enabled = false` suppresses repository events;
   an operator can manually start a package-only execution after confirming the
-  CodeConnection can read `Corgi-Star/corgi-dialer`.
+  CodeConnection can read `Corgi-ETF/corgi-dialer`.
 - `dialer_release_deploy_enabled = false` omits the deploy stage. Enable it only
   after the package-only canary and the application kill switch are verified.
 - The secret resource `crm/production/corgi-dialer-deploy` is an empty container.
@@ -167,9 +178,15 @@ The initial Terraform defaults are intentionally inert:
 
 Once a package-only execution is green, review a saved plan that first enables
 the deploy stage while leaving automatic triggers disabled. Manually execute and
-verify that exact release. Only then enable automatic tag triggers. A release is
-rolled back by publishing a reviewed forward-fix at a higher semantic version;
-never move or reuse an existing tag and never overwrite evidence.
+verify that exact release. Rerunning the same tag is safe only when every
+generated evidence byte matches the first execution. After the registry accepts
+the tarball, the deploy job writes an immutable upload checkpoint keyed by the
+application ID, version, source SHA, and tarball SHA. A retry with that exact
+checkpoint skips the non-idempotent registry upload and resumes install/readback;
+any evidence or checkpoint mismatch fails closed. Only then enable automatic tag
+triggers. A release is rolled back by publishing reviewed prior source as a
+forward-fix at a higher semantic version; never move or reuse an existing tag,
+overwrite evidence, or attempt a package downgrade.
 
 CodeBuild failures raise CloudWatch alarms, and failed/canceled/stopped pipeline
 executions route to the encrypted `crm-production-ops-alerts` SNS topic. No

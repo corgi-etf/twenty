@@ -57,13 +57,24 @@ variable "dialer_github_connection_arn" {
 }
 
 variable "dialer_github_repository" {
-  description = "Private GitHub repository that owns the independently versioned Corgi Dialer package."
+  description = "Corgi-controlled release mirror that publishes independently versioned Corgi Dialer packages."
+  type        = string
+  default     = "Corgi-ETF/corgi-dialer"
+
+  validation {
+    condition     = var.dialer_github_repository == "Corgi-ETF/corgi-dialer"
+    error_message = "Production dialer releases must come from the Corgi-ETF/corgi-dialer release mirror."
+  }
+}
+
+variable "dialer_package_upstream_repository" {
+  description = "Upstream repository identity embedded in and enforced by the dialer package contract."
   type        = string
   default     = "Corgi-Star/corgi-dialer"
 
   validation {
-    condition     = var.dialer_github_repository == "Corgi-Star/corgi-dialer"
-    error_message = "Production dialer releases must come from Corgi-Star/corgi-dialer."
+    condition     = var.dialer_package_upstream_repository == "Corgi-Star/corgi-dialer"
+    error_message = "The dialer package contract must retain Corgi-Star/corgi-dialer as its upstream source identity."
   }
 }
 

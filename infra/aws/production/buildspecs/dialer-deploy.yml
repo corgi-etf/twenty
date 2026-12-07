@@ -24,6 +24,8 @@ phases:
         TARBALL_NAME="$(jq -r '.tarball' release.json)"
         TARBALL_SHA256="$(jq -r '.tarballSha256' release.json)"
         EVIDENCE_KEY="$(jq -r '.evidenceKey' release.json)"
+        UPSTREAM_SOURCE_REPOSITORY="$(jq -r '.sourceRepository' release.json)"
+        RELEASE_SOURCE_REPOSITORY="$(jq -r '.releaseSourceRepository' release.json)"
 
         [[ "${APP_ID}" == "4283439d-d91e-4af0-9c51-611f3daf9eb5" ]]
         [[ "${APP_ID}" == "${DIALER_APP_ID}" ]]
@@ -33,6 +35,8 @@ phases:
         [[ "${TARBALL_NAME}" == "corgi-dialer-${VERSION}.tgz" ]]
         [[ "${TARBALL_SHA256}" =~ ^[0-9a-f]{64}$ ]]
         [[ "${EVIDENCE_KEY}" == "${EVIDENCE_PREFIX}/${VERSION}/${SOURCE_SHA}" ]]
+        [[ "${UPSTREAM_SOURCE_REPOSITORY}" == "${DIALER_PACKAGE_UPSTREAM_REPOSITORY}" ]]
+        [[ "${RELEASE_SOURCE_REPOSITORY}" == "${DIALER_SOURCE_REPOSITORY}" ]]
         [[ -f "${TARBALL_NAME}" ]]
 
         sha256sum --check checksums.sha256
@@ -63,32 +67,102 @@ phases:
 
         APP_ID="$(jq -r '.applicationUniversalIdentifier' release.json)"
         VERSION="$(jq -r '.version' release.json)"
+        SOURCE_SHA="$(jq -r '.sourceSha' release.json)"
         TARBALL_NAME="$(jq -r '.tarball' release.json)"
+        TARBALL_SHA256="$(jq -r '.tarballSha256' release.json)"
+        EVIDENCE_KEY="$(jq -r '.evidenceKey' release.json)"
 
-        UPLOAD_OPERATIONS="$(jq -nc --arg app_id "${APP_ID}" '{
-          query: "mutation UploadAppTarball($file: Upload!, $universalIdentifier: String) { uploadAppTarball(file: $file, universalIdentifier: $universalIdentifier) { id universalIdentifier name } }",
-          variables: {file: null, universalIdentifier: $app_id}
-        }')"
-        UPLOAD_MAP='{"0":["variables.file"]}'
-        UPLOAD_RESPONSE="$(curl --fail --show-error --silent --max-time 120 \
-          -H @<(printf 'Authorization: Bearer %s\n' "${TWENTY_API_KEY}") \
-          -F "operations=${UPLOAD_OPERATIONS}" \
-          -F "map=${UPLOAD_MAP}" \
-          -F "0=@${TARBALL_NAME};type=application/gzip" \
-          "${TWENTY_URL}/metadata")"
-        jq -e --arg app_id "${APP_ID}" '
-          (.errors // []) | length == 0
-        ' <<<"${UPLOAD_RESPONSE}" >/dev/null
-        jq -e --arg app_id "${APP_ID}" '
-          .data.uploadAppTarball.universalIdentifier == $app_id
-        ' <<<"${UPLOAD_RESPONSE}" >/dev/null
+        AUTH_HEADER_FILE="$(mktemp)"
+        CHECKPOINT_HEAD_ERROR_FILE="$(mktemp)"
+        chmod 600 "${AUTH_HEADER_FILE}"
+        printf 'Authorization: Bearer %s\n' "${TWENTY_API_KEY}" > "${AUTH_HEADER_FILE}"
+        cleanup_deploy_files() {
+          rm -f "${AUTH_HEADER_FILE}" "${CHECKPOINT_HEAD_ERROR_FILE}" "${REGISTRY_UPLOAD_CHECKPOINT_FILE:-}" "${EXISTING_REGISTRY_UPLOAD_CHECKPOINT_FILE:-}"
+        }
+        trap cleanup_deploy_files EXIT
+
+        metadata_curl() {
+          curl --fail --show-error --silent \
+            -H "@${AUTH_HEADER_FILE}" \
+            "$@"
+        }
+
+        REGISTRY_UPLOAD_CHECKPOINT_KEY="${EVIDENCE_KEY}/registry-upload/${APP_ID}/${TARBALL_SHA256}.json"
+        REGISTRY_UPLOAD_CHECKPOINT_FILE="$(mktemp)"
+        EXISTING_REGISTRY_UPLOAD_CHECKPOINT_FILE="$(mktemp)"
+        jq -nS \
+          --arg applicationUniversalIdentifier "${APP_ID}" \
+          --arg version "${VERSION}" \
+          --arg sourceSha "${SOURCE_SHA}" \
+          --arg tarballSha256 "${TARBALL_SHA256}" '{
+            schemaVersion: 1,
+            applicationUniversalIdentifier: $applicationUniversalIdentifier,
+            version: $version,
+            sourceSha: $sourceSha,
+            tarballSha256: $tarballSha256
+          }' > "${REGISTRY_UPLOAD_CHECKPOINT_FILE}"
+
+        SKIP_UPLOAD=false
+        if aws s3api head-object \
+          --bucket "${EVIDENCE_BUCKET}" \
+          --key "${REGISTRY_UPLOAD_CHECKPOINT_KEY}" \
+          >/dev/null 2>"${CHECKPOINT_HEAD_ERROR_FILE}"; then
+          aws s3api get-object \
+            --bucket "${EVIDENCE_BUCKET}" \
+            --key "${REGISTRY_UPLOAD_CHECKPOINT_KEY}" \
+            "${EXISTING_REGISTRY_UPLOAD_CHECKPOINT_FILE}" \
+            >/dev/null
+          if ! cmp --silent "${REGISTRY_UPLOAD_CHECKPOINT_FILE}" "${EXISTING_REGISTRY_UPLOAD_CHECKPOINT_FILE}"; then
+            printf 'Registry upload checkpoint conflict at s3://%s/%s\n' "${EVIDENCE_BUCKET}" "${REGISTRY_UPLOAD_CHECKPOINT_KEY}" >&2
+            exit 1
+          fi
+          SKIP_UPLOAD=true
+          printf 'Reusing exact registry upload checkpoint for Corgi Dialer %s.\n' "${VERSION}"
+        elif ! grep -Eq '404|Not Found|NoSuchKey' "${CHECKPOINT_HEAD_ERROR_FILE}"; then
+          printf 'Could not verify registry upload checkpoint: ' >&2
+          sed 's/[[:space:]]\+/ /g' "${CHECKPOINT_HEAD_ERROR_FILE}" >&2
+          exit 1
+        fi
+
+        if [[ "${SKIP_UPLOAD}" != "true" ]]; then
+          UPLOAD_OPERATIONS="$(jq -nc --arg app_id "${APP_ID}" '{
+            query: "mutation UploadAppTarball($file: Upload!, $universalIdentifier: String) { uploadAppTarball(file: $file, universalIdentifier: $universalIdentifier) { id universalIdentifier name } }",
+            variables: {file: null, universalIdentifier: $app_id}
+          }')"
+          UPLOAD_MAP='{"0":["variables.file"]}'
+          UPLOAD_RESPONSE="$(metadata_curl --max-time 120 \
+            -F "operations=${UPLOAD_OPERATIONS}" \
+            -F "map=${UPLOAD_MAP}" \
+            -F "0=@${TARBALL_NAME};type=application/gzip" \
+            "${TWENTY_URL}/metadata")"
+          jq -e --arg app_id "${APP_ID}" '
+            ((.errors // []) | length == 0) and
+            (.data.uploadAppTarball.universalIdentifier == $app_id)
+          ' <<<"${UPLOAD_RESPONSE}" >/dev/null
+
+          if ! aws s3api put-object \
+            --bucket "${EVIDENCE_BUCKET}" \
+            --key "${REGISTRY_UPLOAD_CHECKPOINT_KEY}" \
+            --body "${REGISTRY_UPLOAD_CHECKPOINT_FILE}" \
+            --if-none-match '*' \
+            >/dev/null; then
+            aws s3api get-object \
+              --bucket "${EVIDENCE_BUCKET}" \
+              --key "${REGISTRY_UPLOAD_CHECKPOINT_KEY}" \
+              "${EXISTING_REGISTRY_UPLOAD_CHECKPOINT_FILE}" \
+              >/dev/null
+            if ! cmp --silent "${REGISTRY_UPLOAD_CHECKPOINT_FILE}" "${EXISTING_REGISTRY_UPLOAD_CHECKPOINT_FILE}"; then
+              printf 'Registry upload checkpoint conflict at s3://%s/%s\n' "${EVIDENCE_BUCKET}" "${REGISTRY_UPLOAD_CHECKPOINT_KEY}" >&2
+              exit 1
+            fi
+          fi
+        fi
 
         INSTALL_PAYLOAD="$(jq -nc --arg app_id "${APP_ID}" --arg version "${VERSION}" '{
           query: "mutation InstallApplication($id: String!, $version: String!) { installApplication(universalIdentifier: $id, version: $version) { universalIdentifier version state } }",
           variables: {id: $app_id, version: $version}
         }')"
-        INSTALL_RESPONSE="$(curl --fail --show-error --silent --max-time 120 \
-          -H @<(printf 'Authorization: Bearer %s\n' "${TWENTY_API_KEY}") \
+        INSTALL_RESPONSE="$(metadata_curl --max-time 120 \
           -H 'Content-Type: application/json' \
           --data "${INSTALL_PAYLOAD}" \
           "${TWENTY_URL}/metadata")"
@@ -99,8 +173,7 @@ phases:
         }')"
         INSTALLED=""
         for attempt in $(seq 1 12); do
-          READBACK_RESPONSE="$(curl --fail --show-error --silent --max-time 30 \
-            -H @<(printf 'Authorization: Bearer %s\n' "${TWENTY_API_KEY}") \
+          READBACK_RESPONSE="$(metadata_curl --max-time 30 \
             -H 'Content-Type: application/json' \
             --data "${READBACK_PAYLOAD}" \
             "${TWENTY_URL}/metadata")"

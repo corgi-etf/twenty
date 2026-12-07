@@ -92,6 +92,7 @@ phases:
     commands:
       - |
         set -euo pipefail
+        [[ "${CODEBUILD_BUILD_SUCCEEDING}" == "1" ]]
 
         APP_DIR="${CODEBUILD_SRC_DIR}/twenty-app"
         SOURCE_SHA="$(git -C "${CODEBUILD_SRC_DIR}" rev-parse HEAD)"
@@ -125,60 +126,104 @@ phases:
         cp "${MANIFEST}" "${RELEASE_DIR}/manifest.json"
         cp "${APP_DIR}/release-compatibility.json" "${RELEASE_DIR}/release-compatibility.json"
 
+        PACKAGE_CONTRACT_MANIFEST="$(mktemp)"
+        EXPECTED_SOURCE_SHA="${SOURCE_SHA}" RELEASE_TAG="${RELEASE_TAG}" \
+          node "${CODEBUILD_SRC_DIR}/scripts/release/package-contract.mjs" \
+            --repository-root "${CODEBUILD_SRC_DIR}" \
+            --tarball "${TARBALL}" \
+            > "${PACKAGE_CONTRACT_MANIFEST}"
+
+        jq -e \
+          --arg app_id "${DIALER_APP_ID}" \
+          --arg upstream_repository "${DIALER_PACKAGE_UPSTREAM_REPOSITORY}" \
+          --arg release_tag "${RELEASE_TAG}" \
+          --arg source_sha "${SOURCE_SHA}" '
+          .schemaVersion == 1 and
+          .applicationUniversalIdentifier == $app_id and
+          .sourceRepository == $upstream_repository and
+          .sourceTag == $release_tag and
+          .sourceSha == $source_sha
+        ' "${PACKAGE_CONTRACT_MANIFEST}" >/dev/null
+
         TARBALL_SHA256="$(sha256sum "${RELEASE_DIR}/${TARBALL_NAME}" | awk '{print $1}')"
         MANIFEST_SHA256="$(sha256sum "${RELEASE_DIR}/manifest.json" | awk '{print $1}')"
         YARN_LOCK_SHA256="$(sha256sum "${APP_DIR}/yarn.lock" | awk '{print $1}')"
+        COMPATIBILITY_SHA256="$(sha256sum "${RELEASE_DIR}/release-compatibility.json" | awk '{print $1}')"
+        [[ "$(jq -r '.tarballSha256' "${PACKAGE_CONTRACT_MANIFEST}")" == "${TARBALL_SHA256}" ]]
+        [[ "$(jq -r '.yarnLockSha256' "${PACKAGE_CONTRACT_MANIFEST}")" == "${YARN_LOCK_SHA256}" ]]
+        [[ "$(jq -r '.compatibilityManifestSha256' "${PACKAGE_CONTRACT_MANIFEST}")" == "${COMPATIBILITY_SHA256}" ]]
+
         EVIDENCE_KEY="${EVIDENCE_PREFIX}/${VERSION}/${SOURCE_SHA}"
+        SOURCE_COMMIT_TIMESTAMP="$(git -C "${CODEBUILD_SRC_DIR}" show -s --format=%cI "${SOURCE_SHA}")"
 
         (
           cd "${RELEASE_DIR}"
           sha256sum "${TARBALL_NAME}" manifest.json release-compatibility.json > checksums.sha256
         )
 
-        jq -n \
-          --arg applicationUniversalIdentifier "${DIALER_APP_ID}" \
-          --arg packageName "corgi-dialer" \
-          --arg version "${VERSION}" \
-          --arg sourceRepository "${DIALER_SOURCE_REPOSITORY}" \
-          --arg sourceTag "${RELEASE_TAG}" \
-          --arg sourceSha "${SOURCE_SHA}" \
+        jq \
+          --arg releaseSourceRepository "${DIALER_SOURCE_REPOSITORY}" \
           --arg tarball "${TARBALL_NAME}" \
-          --arg tarballSha256 "${TARBALL_SHA256}" \
           --arg manifestSha256 "${MANIFEST_SHA256}" \
-          --arg yarnLockSha256 "${YARN_LOCK_SHA256}" \
           --arg evidenceKey "${EVIDENCE_KEY}" \
           --arg twentyVersion "${CRM_TWENTY_VERSION}" \
-          --arg buildId "${CODEBUILD_BUILD_ID}" \
-          --arg publishedAt "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-          '{
-            schemaVersion: 1,
-            applicationUniversalIdentifier: $applicationUniversalIdentifier,
-            packageName: $packageName,
-            version: $version,
-            sourceRepository: $sourceRepository,
-            sourceTag: $sourceTag,
-            sourceSha: $sourceSha,
-            tarball: $tarball,
-            tarballSha256: $tarballSha256,
-            manifestSha256: $manifestSha256,
-            yarnLockSha256: $yarnLockSha256,
-            evidenceKey: $evidenceKey,
-            testedTwentyVersion: $twentyVersion,
-            buildId: $buildId,
-            publishedAt: $publishedAt,
-            tests: {lint: "passed", typecheck: "passed", unit: "passed", integration: "passed"}
-          }' > "${RELEASE_DIR}/release.json"
+          --arg publishedAt "${SOURCE_COMMIT_TIMESTAMP}" '
+          .releaseSourceRepository = $releaseSourceRepository |
+          .tarballFileName = $tarball |
+          .tarball = $tarball |
+          .manifestSha256 = $manifestSha256 |
+          .evidenceKey = $evidenceKey |
+          .testedTwentyVersion = $twentyVersion |
+          .buildId = ("source:" + .sourceSha) |
+          .publishedAt = $publishedAt |
+          .tests = {lint: "passed", typecheck: "passed", unit: "passed", integration: "passed"}
+        ' "${PACKAGE_CONTRACT_MANIFEST}" > "${RELEASE_DIR}/release.json"
 
-        for file in "${TARBALL_NAME}" manifest.json release-compatibility.json checksums.sha256 release.json; do
-          aws s3api put-object \
+        EVIDENCE_COMPARE_DIR="$(mktemp -d)"
+        publish_evidence_file() {
+          local file="$1"
+          local evidence_object="${EVIDENCE_KEY}/${file}"
+          local existing_file="${EVIDENCE_COMPARE_DIR}/${file}"
+
+          if aws s3api get-object \
             --bucket "${EVIDENCE_BUCKET}" \
-            --key "${EVIDENCE_KEY}/${file}" \
+            --key "${evidence_object}" \
+            "${existing_file}" \
+            >/dev/null 2>&1; then
+            if ! cmp --silent "${RELEASE_DIR}/${file}" "${existing_file}"; then
+              printf 'Immutable evidence conflict at s3://%s/%s\n' "${EVIDENCE_BUCKET}" "${evidence_object}" >&2
+              return 1
+            fi
+            printf 'Reusing byte-identical evidence s3://%s/%s\n' "${EVIDENCE_BUCKET}" "${evidence_object}"
+            return 0
+          fi
+
+          if aws s3api put-object \
+            --bucket "${EVIDENCE_BUCKET}" \
+            --key "${evidence_object}" \
             --body "${RELEASE_DIR}/${file}" \
             --if-none-match '*' \
+            >/dev/null; then
+            return 0
+          fi
+
+          # A concurrent build may win the create. It is safe only when the bytes match.
+          aws s3api get-object \
+            --bucket "${EVIDENCE_BUCKET}" \
+            --key "${evidence_object}" \
+            "${existing_file}" \
             >/dev/null
+          if ! cmp --silent "${RELEASE_DIR}/${file}" "${existing_file}"; then
+            printf 'Immutable evidence conflict at s3://%s/%s\n' "${EVIDENCE_BUCKET}" "${evidence_object}" >&2
+            return 1
+          fi
+        }
+
+        for file in "${TARBALL_NAME}" manifest.json release-compatibility.json checksums.sha256 release.json; do
+          publish_evidence_file "${file}"
         done
 
-        printf 'Packaged Corgi Dialer %s (%s)\n' "${VERSION}" "${TARBALL_SHA256}"
+        printf 'Packaged Corgi Dialer %s (%s) in CodeBuild run %s\n' "${VERSION}" "${TARBALL_SHA256}" "${CODEBUILD_BUILD_ID}"
 
 artifacts:
   base-directory: .release

@@ -68,6 +68,11 @@ resource "aws_codebuild_project" "dialer_package" {
     }
 
     environment_variable {
+      name  = "DIALER_PACKAGE_UPSTREAM_REPOSITORY"
+      value = var.dialer_package_upstream_repository
+    }
+
+    environment_variable {
       name  = "EVIDENCE_BUCKET"
       value = aws_s3_bucket.maintenance.id
     }
@@ -124,6 +129,16 @@ resource "aws_codebuild_project" "dialer_deploy" {
     environment_variable {
       name  = "DIALER_APP_ID"
       value = local.dialer_application_universal_identifier
+    }
+
+    environment_variable {
+      name  = "DIALER_SOURCE_REPOSITORY"
+      value = var.dialer_github_repository
+    }
+
+    environment_variable {
+      name  = "DIALER_PACKAGE_UPSTREAM_REPOSITORY"
+      value = var.dialer_package_upstream_repository
     }
 
     environment_variable {
