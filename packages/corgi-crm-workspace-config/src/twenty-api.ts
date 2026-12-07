@@ -237,6 +237,64 @@ type TenantResponse = {
   errors?: unknown;
 };
 
+type ApiKeyTenantResponse = {
+  data?: {
+    currentWorkspace?: {
+      id?: unknown;
+      displayName?: unknown;
+      activationStatus?: unknown;
+    } | null;
+  };
+  errors?: unknown;
+};
+
+export const assertWorkspaceConfigApiKeyTenant = async ({
+  request,
+  origin,
+  requestGate = createWorkspaceConfigRequestGate(),
+}: {
+  request: WorkspaceConfigRequestContext;
+  origin: string;
+  requestGate?: ReturnType<typeof createWorkspaceConfigRequestGate>;
+}): Promise<{ workspaceId: string }> => {
+  if (origin !== WORKSPACE_CONFIG_APPROVED_ORIGIN) {
+    throw new Error('Workspace configuration API key origin is not approved');
+  }
+  const response = await requestGate(() =>
+    request.post(new URL('/metadata', origin).toString(), {
+      headers: { Origin: origin },
+      data: {
+        operationName: 'WorkspaceConfigurationApiKeyTenantPreflight',
+        query: `query WorkspaceConfigurationApiKeyTenantPreflight {
+          currentWorkspace { id displayName activationStatus }
+        }`,
+      },
+    }),
+  );
+  await assertSuccessfulResponse(
+    response,
+    'Workspace configuration API key tenant preflight',
+  );
+  const body = await disposeAfterJson<ApiKeyTenantResponse>(
+    response,
+    'API key tenant preflight',
+  );
+  const workspace = body.data?.currentWorkspace;
+  if (
+    (Array.isArray(body.errors)
+      ? body.errors.length > 0
+      : Boolean(body.errors)) ||
+    typeof workspace?.id !== 'string' ||
+    !WORKSPACE_ID_PATTERN.test(workspace.id) ||
+    workspace.displayName !== 'Corgi ETF' ||
+    workspace.activationStatus !== 'ACTIVE'
+  ) {
+    throw new Error('Authenticated API key tenant is not approved');
+  }
+
+  return { workspaceId: workspace.id };
+};
+
 export const assertWorkspaceConfigTenant = async ({
   request,
   origin,
@@ -1034,18 +1092,105 @@ export const createTwentyWorkspaceMetadataBootstrapApi = ({
   frontendBaseUrl: string;
   requestGate?: ReturnType<typeof createWorkspaceConfigRequestGate>;
 }): WorkspaceMetadataBootstrapApi => {
-  const api = createTwentyWorkspaceConfigApi({
-    request,
+  const { backendOrigin, frontendOrigin } = approvedWorkspaceConfigOrigins({
     backendBaseUrl,
     frontendBaseUrl,
-    checkpointFilePath: '',
-    requestGate,
   });
+  const headers = { Origin: frontendOrigin };
+  const restUrl = (path: string) =>
+    new URL(`/rest/${path}`, backendOrigin).toString();
 
   return {
-    listWorkspaceConfigSnapshot: () => api.listWorkspaceConfigSnapshot(),
-    createMetadataField: (input) => api.createMetadataField(input),
-    updateMetadataFieldLabel: (id, label) =>
-      api.updateMetadataFieldLabel(id, label),
+    async listWorkspaceConfigSnapshot() {
+      const objects: WorkspaceMetadataObject[] = [];
+      let cursor: string | undefined;
+      do {
+        const query = new URLSearchParams({ limit: '100' });
+        if (cursor) query.set('starting_after', cursor);
+        const response = await requestGate(() =>
+          request.get(`${restUrl('metadata/objects')}?${query.toString()}`, {
+            headers,
+          }),
+        );
+        await assertSuccessfulResponse(
+          response,
+          'List workspace metadata objects for bootstrap',
+        );
+        const body = await disposeAfterJson<MetadataListResponse>(
+          response,
+          'Workspace metadata bootstrap object list',
+        );
+        const pageObjects = Array.isArray(body.data)
+          ? body.data
+          : body.data?.objects;
+        if (!Array.isArray(pageObjects)) {
+          throw new Error(
+            'Workspace metadata bootstrap object list has an invalid shape',
+          );
+        }
+        objects.push(...pageObjects);
+        cursor = body.pageInfo?.hasNextPage
+          ? (body.pageInfo.endCursor ?? undefined)
+          : undefined;
+        if (body.pageInfo?.hasNextPage && !cursor) {
+          throw new Error(
+            'Workspace metadata bootstrap pagination omitted its cursor',
+          );
+        }
+      } while (cursor);
+
+      if (
+        objects.some((object) =>
+          object.fields.some(
+            (field) => field.type === 'RELATION' && !relationTargetId(field),
+          ),
+        )
+      ) {
+        const response = await requestGate(() =>
+          request.get(restUrl('open-api/core'), { headers }),
+        );
+        await assertSuccessfulResponse(
+          response,
+          'Get core OpenAPI for metadata bootstrap',
+        );
+        projectRelationTargets(
+          objects,
+          await disposeAfterJson<CoreOpenApiDocument>(
+            response,
+            'Metadata bootstrap core OpenAPI',
+          ),
+        );
+      }
+
+      return { objects, views: [], navigationMenuItems: [] };
+    },
+
+    async createMetadataField(input) {
+      const response = await requestGate(() =>
+        request.post(restUrl('metadata/fields'), {
+          headers,
+          data: { ...input, isLabelSyncedWithName: false },
+        }),
+      );
+      await assertSuccessfulResponse(
+        response,
+        `Create CRM ${input.name} field`,
+      );
+      await response.dispose();
+    },
+
+    async updateMetadataFieldLabel(id, label) {
+      const response = await requestGate(() =>
+        request.patch(restUrl(`metadata/fields/${encodeURIComponent(id)}`), {
+          headers,
+          data: { label, isLabelSyncedWithName: false },
+        }),
+      );
+      await assertSuccessfulResponse(
+        response,
+        'Update metadata bootstrap field label',
+      );
+      await response.dispose();
+    },
   };
 };

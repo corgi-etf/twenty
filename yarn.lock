@@ -27648,6 +27648,8 @@ __metadata:
 "corgi-crm-workspace-config@workspace:packages/corgi-crm-workspace-config":
   version: 0.0.0-use.local
   resolution: "corgi-crm-workspace-config@workspace:packages/corgi-crm-workspace-config"
+  dependencies:
+    libphonenumber-js: "npm:^1.11.5"
   languageName: unknown
   linkType: soft
 

@@ -6,6 +6,7 @@ import { test } from 'node:test';
 
 import type { WorkspaceConfigCheckpoint } from '../src/execution.ts';
 import {
+  assertWorkspaceConfigApiKeyTenant,
   assertWorkspaceConfigTenant,
   createTwentyTerritoryIdentityDiscoveryApi,
   createTwentyWorkspaceConfigApi,
@@ -115,6 +116,56 @@ test('tenant preflight trusts the exact approved effective membership', async ()
   const query = String((request.calls[0]?.data as { query?: unknown }).query);
   assert.match(query, /^query /);
   assert.doesNotMatch(query, /getRoles/);
+});
+
+test('API-key tenant preflight trusts only the exact active workspace', async () => {
+  const request = new FakeRequest();
+  request.responses.push(
+    response({
+      data: {
+        currentWorkspace: {
+          id: WORKSPACE_ID,
+          displayName: 'Corgi ETF',
+          activationStatus: 'ACTIVE',
+        },
+      },
+    }),
+  );
+
+  assert.equal(
+    (
+      await assertWorkspaceConfigApiKeyTenant({
+        request,
+        origin: 'https://crm.corgiinvest.com',
+        requestGate: immediateGate,
+      })
+    ).workspaceId,
+    WORKSPACE_ID,
+  );
+  const query = String((request.calls[0]?.data as { query?: unknown }).query);
+  assert.match(query, /currentWorkspace/);
+  assert.doesNotMatch(query, /currentUser/);
+
+  for (const currentWorkspace of [
+    { id: WORKSPACE_ID, displayName: 'Wrong', activationStatus: 'ACTIVE' },
+    {
+      id: WORKSPACE_ID,
+      displayName: 'Corgi ETF',
+      activationStatus: 'SUSPENDED',
+    },
+    null,
+  ]) {
+    const invalidRequest = new FakeRequest();
+    invalidRequest.responses.push(response({ data: { currentWorkspace } }));
+    await assert.rejects(
+      assertWorkspaceConfigApiKeyTenant({
+        request: invalidRequest,
+        origin: 'https://crm.corgiinvest.com',
+        requestGate: immediateGate,
+      }),
+      /API key tenant is not approved/i,
+    );
+  }
 });
 
 test('tenant preflight rejects a malformed authenticated workspace identity', async () => {
@@ -503,6 +554,51 @@ test('metadata bootstrap API exposes no record or layout mutations', () => {
     'updateMetadataFieldLabel',
   ]);
   assert.deepEqual(request.calls, []);
+});
+
+test('metadata bootstrap snapshot reads metadata objects without layout queries', async () => {
+  const request = new FakeRequest();
+  request.responses.push(
+    response({ data: [], pageInfo: { hasNextPage: false, endCursor: null } }),
+  );
+  const api = createTwentyWorkspaceMetadataBootstrapApi({
+    request,
+    backendBaseUrl: 'https://crm.corgiinvest.com',
+    frontendBaseUrl: 'https://crm.corgiinvest.com',
+    requestGate: immediateGate,
+  });
+
+  assert.deepEqual(await api.listWorkspaceConfigSnapshot(), {
+    objects: [],
+    views: [],
+    navigationMenuItems: [],
+  });
+  assert.deepEqual(
+    request.calls.map(({ method, url }) => ({ method, url })),
+    [
+      {
+        method: 'GET',
+        url: 'https://crm.corgiinvest.com/rest/metadata/objects?limit=100',
+      },
+    ],
+  );
+});
+
+test('metadata bootstrap fails before writes when the API key lacks metadata permission', async () => {
+  const request = new FakeRequest();
+  request.responses.push(response({}, 403));
+  const api = createTwentyWorkspaceMetadataBootstrapApi({
+    request,
+    backendBaseUrl: 'https://crm.corgiinvest.com',
+    frontendBaseUrl: 'https://crm.corgiinvest.com',
+    requestGate: immediateGate,
+  });
+
+  await assert.rejects(api.listWorkspaceConfigSnapshot(), /HTTP 403/i);
+  assert.deepEqual(
+    request.calls.map(({ method }) => method),
+    ['GET'],
+  );
 });
 
 test('writes and validates a PII-free integrity-protected checkpoint', async () => {
