@@ -180,7 +180,14 @@ test('keeps release evidence append-only and routes failures without inventing a
     releaseIam.indexOf('data "aws_iam_policy_document" "dialer_deploy"'),
     releaseIam.indexOf('resource "aws_iam_role_policy" "dialer_deploy"'),
   );
-  expect(deployPolicy).not.toContain('s3:ListBucket');
+  expect(deployPolicy).toContain('ListDialerRegistryUploadCheckpoints');
+  expect(deployPolicy).toContain('s3:ListBucket');
+  expect(deployPolicy).toContain(
+    'values   = ["${local.dialer_evidence_prefix}/*/*/registry-upload/${local.dialer_application_universal_identifier}/*.json"]',
+  );
+  expect(deployPolicy).not.toContain(
+    'values   = ["${local.dialer_evidence_prefix}/*"]',
+  );
   expect(releaseTerraform).toContain('retention_in_days = 90');
   expect(monitoring).toContain('resource "aws_sns_topic" "ops_alerts"');
   expect(monitoring).toContain(
