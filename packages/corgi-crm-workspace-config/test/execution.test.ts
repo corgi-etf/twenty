@@ -280,7 +280,7 @@ class BootstrapFakeApi implements WorkspaceMetadataBootstrapApi {
     for (const object of this.snapshot.objects) {
       if (object.nameSingular === 'company') {
         object.fields = object.fields.filter(
-          ({ name }) => !['stateRegion', 'postalCode'].includes(name),
+          ({ name }) => !['stateRegion', 'postalCode', 'phones'].includes(name),
         );
       }
       if (object.nameSingular === 'wholesaler') object.fields = [];
@@ -354,12 +354,12 @@ test('metadata bootstrap converges from no quick-log or member relation and is i
   };
 
   const first = await runWorkspaceMetadataBootstrap(api, options);
-  assert.equal(first.metadataMutations, 14);
+  assert.equal(first.metadataMutations, 20);
   assert.match(first.metadataContractHash, /^[0-9a-f]{64}$/);
   assert.equal(api.events.filter((event) => event === 'snapshot').length, 2);
   assert.equal(
     api.events.filter((event) => event.startsWith('metadata-create:')).length,
-    14,
+    20,
   );
   assert.equal(
     api.snapshot.objects

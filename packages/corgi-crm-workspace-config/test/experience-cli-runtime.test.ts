@@ -11,6 +11,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  connectCompanyPhoneBackfillCli,
   connectExperienceCli,
   openDurableJournal,
   readArtifact,
@@ -57,6 +58,59 @@ test('writes private new manifests and fsynced append journals without overwriti
     if (previous === undefined) delete process.env.RUNNER_TEMP;
     else process.env.RUNNER_TEMP = previous;
     await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('allows the guarded phone backfill to use an exact-tenant API key', async () => {
+  const originalFetch = globalThis.fetch;
+  const previous = {
+    access: process.env.CORGI_CRM_ACCESS_TOKEN,
+    key: process.env.CORGI_CRM_API_KEY,
+    url: process.env.CORGI_CRM_API_URL,
+  };
+  delete process.env.CORGI_CRM_ACCESS_TOKEN;
+  process.env.CORGI_CRM_API_KEY = 'admin-api-key';
+  process.env.CORGI_CRM_API_URL = 'https://crm.corgiinvest.com';
+  const id = '11111111-1111-4111-8111-111111111111';
+  let requestBody: unknown;
+  let authorization = '';
+  globalThis.fetch = async (_url, options) => {
+    authorization = (options?.headers as Record<string, string>).Authorization;
+    requestBody = JSON.parse(String(options?.body));
+    return new Response(
+      JSON.stringify({
+        data: {
+          currentWorkspace: {
+            id,
+            displayName: 'Corgi ETF',
+            activationStatus: 'ACTIVE',
+          },
+        },
+      }),
+      { status: 200 },
+    );
+  };
+  try {
+    assert.equal((await connectCompanyPhoneBackfillCli()).workspaceId, id);
+    assert.equal(authorization, 'Bearer admin-api-key');
+    assert.match(
+      String((requestBody as { query?: unknown }).query),
+      /currentWorkspace/,
+    );
+    assert.doesNotMatch(
+      String((requestBody as { query?: unknown }).query),
+      /currentUser/,
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const [name, value] of [
+      ['CORGI_CRM_ACCESS_TOKEN', previous.access],
+      ['CORGI_CRM_API_KEY', previous.key],
+      ['CORGI_CRM_API_URL', previous.url],
+    ] as const) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
   }
 });
 test('prefers the admin access token and retains effective-user preflight for compatibility aliases', async () => {

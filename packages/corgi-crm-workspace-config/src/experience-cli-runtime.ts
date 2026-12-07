@@ -1,6 +1,7 @@
 import { open } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import {
+  assertWorkspaceConfigApiKeyTenant,
   assertWorkspaceConfigTenant,
   createWorkspaceConfigRequestGate,
   preflightWorkspaceConfigCheckpoint,
@@ -8,13 +9,18 @@ import {
   type WorkspaceConfigRequestContext,
 } from './twenty-api.ts';
 
-export const connectExperienceCli = async () => {
+const connectCli = async ({
+  allowApiKeyTenantPreflight,
+}: {
+  allowApiKeyTenantPreflight: boolean;
+}) => {
   const origin =
     process.env.CORGI_CRM_API_URL ?? WORKSPACE_CONFIG_APPROVED_ORIGIN;
   if (origin !== WORKSPACE_CONFIG_APPROVED_ORIGIN)
     throw new Error('Unapproved CRM origin');
-  const token =
-    process.env.CORGI_CRM_ACCESS_TOKEN ?? process.env.CORGI_CRM_API_KEY;
+  const accessToken = process.env.CORGI_CRM_ACCESS_TOKEN;
+  const apiKey = process.env.CORGI_CRM_API_KEY;
+  const token = accessToken ?? apiKey;
   if (!token)
     throw new Error(
       'CORGI_CRM_ACCESS_TOKEN must contain an authenticated admin session token; ordinary workspace API keys cannot satisfy currentUser preflight',
@@ -61,13 +67,25 @@ export const connectExperienceCli = async () => {
     patch: (url, options) => send('PATCH', url, options),
   };
   const requestGate = createWorkspaceConfigRequestGate();
-  const { workspaceId } = await assertWorkspaceConfigTenant({
-    request,
-    origin,
-    requestGate,
-  });
+  const { workspaceId } =
+    allowApiKeyTenantPreflight && !accessToken && apiKey
+      ? await assertWorkspaceConfigApiKeyTenant({
+          request,
+          origin,
+          requestGate,
+        })
+      : await assertWorkspaceConfigTenant({ request, origin, requestGate });
   return { origin, request, requestGate, workspaceId };
 };
+
+export const connectExperienceCli = () =>
+  connectCli({ allowApiKeyTenantPreflight: false });
+
+export const connectApiKeyCompatibleWorkspaceCli = () =>
+  connectCli({ allowApiKeyTenantPreflight: true });
+
+export const connectCompanyPhoneBackfillCli =
+  connectApiKeyCompatibleWorkspaceCli;
 export const protectedArtifactPath = (path: string) =>
   preflightWorkspaceConfigCheckpoint({
     runnerTemp: process.env.RUNNER_TEMP ?? '',

@@ -19,6 +19,7 @@ import {
   TELEGRAM_DELIVERY_OBJECT_UNIVERSAL_IDENTIFIER,
 } from 'src/modules/telegram/telegram-persistence-identifiers';
 import { MEETING_BOOKING_OBJECT_UNIVERSAL_IDENTIFIER } from 'src/modules/meeting/meeting-identifiers';
+import { DIALER_CALL_OBJECT_UNIVERSAL_IDENTIFIER } from 'src/modules/dialer/dialer-identifiers';
 
 const permission = (
   objectUniversalIdentifier: string,
@@ -58,6 +59,10 @@ export default defineApplicationRole({
       STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS.person.universalIdentifier,
       false,
     ),
+    // This object is owned by the independently versioned Corgi Dialer app.
+    // Install that package before applying this role so the universal target
+    // exists. The CRM can only read calls; it never changes dialer history.
+    permission(DIALER_CALL_OBJECT_UNIVERSAL_IDENTIFIER, false),
     permission(CORGI_CRM_WHOLESALER_OBJECT_UNIVERSAL_IDENTIFIER, true),
     permission(CORGI_CRM_OUTREACH_ACTIVITY_OBJECT_UNIVERSAL_IDENTIFIER, true),
     permission(TELEGRAM_DELIVERY_OBJECT_UNIVERSAL_IDENTIFIER, true),

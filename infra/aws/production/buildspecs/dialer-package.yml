@@ -1,0 +1,232 @@
+version: 0.2
+
+env:
+  shell: bash
+
+phases:
+  install:
+    runtime-versions:
+      nodejs: 24
+    commands:
+      - corepack enable
+      - node --version
+      - yarn --version
+      - docker version
+  pre_build:
+    commands:
+      - |
+        set -euo pipefail
+
+        CALLER_ACCOUNT="$(aws sts get-caller-identity --query Account --output text)"
+        [[ "${CALLER_ACCOUNT}" == "${EXPECTED_AWS_ACCOUNT}" ]]
+        [[ "${EXPECTED_SOURCE_SHA}" =~ ^[0-9a-f]{40}$ ]]
+
+        SOURCE_SHA="$(git rev-parse HEAD)"
+        [[ "${SOURCE_SHA}" == "${EXPECTED_SOURCE_SHA}" ]]
+
+        mapfile -t RELEASE_TAGS < <(git tag --points-at HEAD | grep -E '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' || true)
+        [[ "${#RELEASE_TAGS[@]}" -eq 1 ]]
+        RELEASE_TAG="${RELEASE_TAGS[0]}"
+        VERSION="${RELEASE_TAG#v}"
+
+        APP_DIR="${CODEBUILD_SRC_DIR}/twenty-app"
+        [[ -f "${APP_DIR}/package.json" ]]
+        [[ -f "${APP_DIR}/yarn.lock" ]]
+        [[ -f "${APP_DIR}/release-compatibility.json" ]]
+        [[ "$(jq -r '.version' "${APP_DIR}/package.json")" == "${VERSION}" ]]
+        jq -e --arg app_id "${DIALER_APP_ID}" --arg twenty_version "${CRM_TWENTY_VERSION}" '
+          .schemaVersion == 1 and
+          .applicationUniversalIdentifier == $app_id and
+          (.supportedTwentyVersions | index($twenty_version) != null)
+        ' "${APP_DIR}/release-compatibility.json" >/dev/null
+
+        jq -e '
+          [(.scripts // {}) | keys[] | select(test("^(preinstall|install|postinstall|prepare)$"))]
+          | length == 0
+        ' "${APP_DIR}/package.json" >/dev/null
+
+        if grep -Eq 'can(Update|SoftDelete|Destroy)AllObjectRecords[[:space:]]*:[[:space:]]*true' "${APP_DIR}/src/default-role.ts"; then
+          echo "The dialer application role contains a forbidden global mutating object-record permission." >&2
+          exit 1
+        fi
+
+        if grep -Eq 'canReadAllObjectRecords[[:space:]]*:[[:space:]]*true' "${APP_DIR}/src/default-role.ts"; then
+          # This app is explicitly allowlisted for read-only discovery of phone-bearing
+          # custom objects. Global mutation remains prohibited by the gate above.
+          GLOBAL_READ_EXCEPTION_APP_IDS=("4283439d-d91e-4af0-9c51-611f3daf9eb5")
+          printf '%s\n' "${GLOBAL_READ_EXCEPTION_APP_IDS[@]}" | grep -Fxq "${DIALER_APP_ID}"
+          printf 'Applying documented read-only global discovery exception for %s.\n' "${DIALER_APP_ID}"
+        fi
+
+        export SOURCE_SHA RELEASE_TAG VERSION APP_DIR
+        printf 'Building Corgi Dialer %s from %s\n' "${VERSION}" "${SOURCE_SHA}"
+  build:
+    commands:
+      - |
+        set -euo pipefail
+        APP_DIR="${CODEBUILD_SRC_DIR}/twenty-app"
+        cd "${APP_DIR}"
+        yarn install --immutable
+        yarn lint
+        yarn typecheck
+        yarn test:unit
+
+        cleanup_twenty() {
+          yarn twenty docker:stop >/dev/null 2>&1 || true
+        }
+        trap cleanup_twenty EXIT
+
+        # Integration tests require an actual Twenty server. Pin the image to the
+        # version declared compatible by release-compatibility.json, wait for the
+        # same endpoint used in production, and never report success if it is absent.
+        yarn twenty docker:start "${CRM_TWENTY_VERSION}" --port 2020
+        curl --fail --show-error --silent \
+          --retry 30 --retry-all-errors --retry-delay 2 --max-time 10 \
+          http://localhost:2020/healthz >/dev/null
+        TWENTY_API_URL=http://localhost:2020 yarn test
+        cleanup_twenty
+        trap - EXIT
+
+        yarn twenty dev:build --tarball
+  post_build:
+    commands:
+      - |
+        set -euo pipefail
+        [[ "${CODEBUILD_BUILD_SUCCEEDING}" == "1" ]]
+
+        APP_DIR="${CODEBUILD_SRC_DIR}/twenty-app"
+        SOURCE_SHA="$(git -C "${CODEBUILD_SRC_DIR}" rev-parse HEAD)"
+        mapfile -t RELEASE_TAGS < <(git -C "${CODEBUILD_SRC_DIR}" tag --points-at HEAD | grep -E '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' || true)
+        [[ "${#RELEASE_TAGS[@]}" -eq 1 ]]
+        RELEASE_TAG="${RELEASE_TAGS[0]}"
+        VERSION="${RELEASE_TAG#v}"
+
+        OUTPUT_DIR="${APP_DIR}/.twenty/output"
+        mapfile -t TARBALLS < <(find "${OUTPUT_DIR}" -maxdepth 1 -type f -name '*.tgz' -print)
+        [[ "${#TARBALLS[@]}" -eq 1 ]]
+        TARBALL="${TARBALLS[0]}"
+        MANIFEST="${OUTPUT_DIR}/manifest.json"
+        [[ -f "${MANIFEST}" ]]
+
+        jq -e --arg app_id "${DIALER_APP_ID}" '.application.universalIdentifier == $app_id' "${MANIFEST}" >/dev/null
+
+        PACKAGE_JSON_TMP="$(mktemp)"
+        tar -xOf "${TARBALL}" package/package.json > "${PACKAGE_JSON_TMP}"
+        jq -e --arg version "${VERSION}" '
+          .name == "corgi-dialer" and
+          .version == $version and
+          ([((.scripts // {}) | keys[]) | select(test("^(preinstall|install|postinstall|prepare)$"))] | length == 0)
+        ' "${PACKAGE_JSON_TMP}" >/dev/null
+        rm -f "${PACKAGE_JSON_TMP}"
+
+        RELEASE_DIR="${CODEBUILD_SRC_DIR}/.release"
+        mkdir -p "${RELEASE_DIR}"
+        TARBALL_NAME="corgi-dialer-${VERSION}.tgz"
+        cp "${TARBALL}" "${RELEASE_DIR}/${TARBALL_NAME}"
+        cp "${MANIFEST}" "${RELEASE_DIR}/manifest.json"
+        cp "${APP_DIR}/release-compatibility.json" "${RELEASE_DIR}/release-compatibility.json"
+
+        PACKAGE_CONTRACT_MANIFEST="$(mktemp)"
+        EXPECTED_SOURCE_SHA="${SOURCE_SHA}" RELEASE_TAG="${RELEASE_TAG}" \
+          node "${CODEBUILD_SRC_DIR}/scripts/release/package-contract.mjs" \
+            --repository-root "${CODEBUILD_SRC_DIR}" \
+            --tarball "${TARBALL}" \
+            > "${PACKAGE_CONTRACT_MANIFEST}"
+
+        jq -e \
+          --arg app_id "${DIALER_APP_ID}" \
+          --arg upstream_repository "${DIALER_PACKAGE_UPSTREAM_REPOSITORY}" \
+          --arg release_tag "${RELEASE_TAG}" \
+          --arg source_sha "${SOURCE_SHA}" '
+          .schemaVersion == 1 and
+          .applicationUniversalIdentifier == $app_id and
+          .sourceRepository == $upstream_repository and
+          .sourceTag == $release_tag and
+          .sourceSha == $source_sha
+        ' "${PACKAGE_CONTRACT_MANIFEST}" >/dev/null
+
+        TARBALL_SHA256="$(sha256sum "${RELEASE_DIR}/${TARBALL_NAME}" | awk '{print $1}')"
+        MANIFEST_SHA256="$(sha256sum "${RELEASE_DIR}/manifest.json" | awk '{print $1}')"
+        YARN_LOCK_SHA256="$(sha256sum "${APP_DIR}/yarn.lock" | awk '{print $1}')"
+        COMPATIBILITY_SHA256="$(sha256sum "${RELEASE_DIR}/release-compatibility.json" | awk '{print $1}')"
+        [[ "$(jq -r '.tarballSha256' "${PACKAGE_CONTRACT_MANIFEST}")" == "${TARBALL_SHA256}" ]]
+        [[ "$(jq -r '.yarnLockSha256' "${PACKAGE_CONTRACT_MANIFEST}")" == "${YARN_LOCK_SHA256}" ]]
+        [[ "$(jq -r '.compatibilityManifestSha256' "${PACKAGE_CONTRACT_MANIFEST}")" == "${COMPATIBILITY_SHA256}" ]]
+
+        EVIDENCE_KEY="${EVIDENCE_PREFIX}/${VERSION}/${SOURCE_SHA}"
+        SOURCE_COMMIT_TIMESTAMP="$(git -C "${CODEBUILD_SRC_DIR}" show -s --format=%cI "${SOURCE_SHA}")"
+
+        (
+          cd "${RELEASE_DIR}"
+          sha256sum "${TARBALL_NAME}" manifest.json release-compatibility.json > checksums.sha256
+        )
+
+        jq \
+          --arg releaseSourceRepository "${DIALER_SOURCE_REPOSITORY}" \
+          --arg tarball "${TARBALL_NAME}" \
+          --arg manifestSha256 "${MANIFEST_SHA256}" \
+          --arg evidenceKey "${EVIDENCE_KEY}" \
+          --arg twentyVersion "${CRM_TWENTY_VERSION}" \
+          --arg publishedAt "${SOURCE_COMMIT_TIMESTAMP}" '
+          .releaseSourceRepository = $releaseSourceRepository |
+          .tarballFileName = $tarball |
+          .tarball = $tarball |
+          .manifestSha256 = $manifestSha256 |
+          .evidenceKey = $evidenceKey |
+          .testedTwentyVersion = $twentyVersion |
+          .buildId = ("source:" + .sourceSha) |
+          .publishedAt = $publishedAt |
+          .tests = {lint: "passed", typecheck: "passed", unit: "passed", integration: "passed"}
+        ' "${PACKAGE_CONTRACT_MANIFEST}" > "${RELEASE_DIR}/release.json"
+
+        EVIDENCE_COMPARE_DIR="$(mktemp -d)"
+        publish_evidence_file() {
+          local file="$1"
+          local evidence_object="${EVIDENCE_KEY}/${file}"
+          local existing_file="${EVIDENCE_COMPARE_DIR}/${file}"
+
+          if aws s3api get-object \
+            --bucket "${EVIDENCE_BUCKET}" \
+            --key "${evidence_object}" \
+            "${existing_file}" \
+            >/dev/null 2>&1; then
+            if ! cmp --silent "${RELEASE_DIR}/${file}" "${existing_file}"; then
+              printf 'Immutable evidence conflict at s3://%s/%s\n' "${EVIDENCE_BUCKET}" "${evidence_object}" >&2
+              return 1
+            fi
+            printf 'Reusing byte-identical evidence s3://%s/%s\n' "${EVIDENCE_BUCKET}" "${evidence_object}"
+            return 0
+          fi
+
+          if aws s3api put-object \
+            --bucket "${EVIDENCE_BUCKET}" \
+            --key "${evidence_object}" \
+            --body "${RELEASE_DIR}/${file}" \
+            --if-none-match '*' \
+            >/dev/null; then
+            return 0
+          fi
+
+          # A concurrent build may win the create. It is safe only when the bytes match.
+          aws s3api get-object \
+            --bucket "${EVIDENCE_BUCKET}" \
+            --key "${evidence_object}" \
+            "${existing_file}" \
+            >/dev/null
+          if ! cmp --silent "${RELEASE_DIR}/${file}" "${existing_file}"; then
+            printf 'Immutable evidence conflict at s3://%s/%s\n' "${EVIDENCE_BUCKET}" "${evidence_object}" >&2
+            return 1
+          fi
+        }
+
+        for file in "${TARBALL_NAME}" manifest.json release-compatibility.json checksums.sha256 release.json; do
+          publish_evidence_file "${file}"
+        done
+
+        printf 'Packaged Corgi Dialer %s (%s) in CodeBuild run %s\n' "${VERSION}" "${TARBALL_SHA256}" "${CODEBUILD_BUILD_ID}"
+
+artifacts:
+  base-directory: .release
+  files:
+    - '**/*'
+  discard-paths: false

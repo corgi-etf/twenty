@@ -16,29 +16,41 @@ export const workspaceConfigFixture = (): WorkspaceConfigSnapshot => {
             ? 'ZIP Code'
             : name === 'territory'
               ? 'Territory'
-              : name === 'workspaceMember'
-                ? 'Workspace Member'
-                : name === 'historicalOwner'
-                  ? 'Wholesaler'
-                  : name === 'activityType'
-                    ? 'Activity type'
-                    : name === 'followUpDate'
-                      ? 'Follow-up Date'
-                      : name === 'occurredAt'
-                        ? 'Occurred At'
-                        : name === 'company'
-                          ? 'Company'
-                          : name === 'contact'
-                            ? 'Contact'
-                            : name === 'wholesaler'
-                              ? 'Wholesaler'
-                              : name === 'notes'
-                                ? 'Notes'
-                                : name === 'emailBody'
-                                  ? 'Email body'
-                                  : name === 'outcome'
-                                    ? 'Outcome'
-                                    : name,
+              : name === 'phones'
+                ? 'Phones'
+                : name === 'workspaceMember'
+                  ? 'Workspace Member'
+                  : name === 'historicalOwner'
+                    ? 'Wholesaler'
+                    : name === 'activityType'
+                      ? 'Activity type'
+                      : name === 'followUpDate'
+                        ? 'Follow-up Date'
+                        : name === 'occurredAt'
+                          ? 'Occurred At'
+                          : name === 'company'
+                            ? 'Company'
+                            : name === 'contact'
+                              ? 'Contact'
+                              : name === 'wholesaler'
+                                ? 'Wholesaler'
+                                : name === 'notes'
+                                  ? 'Notes'
+                                  : name === 'emailBody'
+                                    ? 'Email body'
+                                    : name === 'dialerSourceKey'
+                                      ? 'Dialer source key'
+                                      : name === 'dialerOutcome'
+                                        ? 'Dialer outcome'
+                                        : name === 'callResult'
+                                          ? 'Call result'
+                                          : name === 'callDurationSeconds'
+                                            ? 'Call duration (seconds)'
+                                            : name === 'recordingUrl'
+                                              ? 'Recording URL'
+                                              : name === 'outcome'
+                                                ? 'Outcome'
+                                                : name,
     type,
   });
   const companyFields = [
@@ -51,6 +63,7 @@ export const workspaceConfigFixture = (): WorkspaceConfigSnapshot => {
     field('company', 'stateRegion', 'TEXT'),
     field('company', 'postalCode', 'TEXT'),
     field('company', 'address', 'ADDRESS'),
+    field('company', 'phones', 'PHONES'),
     field('company', 'firmPhone', 'TEXT'),
     field('company', 'linkedinLink', 'LINKS'),
     field('company', 'leadStatus', 'TEXT'),
@@ -98,6 +111,11 @@ export const workspaceConfigFixture = (): WorkspaceConfigSnapshot => {
     field('outreachActivity', 'occurredAt', 'DATE_TIME'),
     field('outreachActivity', 'notes', 'TEXT'),
     field('outreachActivity', 'emailBody', 'TEXT'),
+    field('outreachActivity', 'dialerSourceKey', 'TEXT'),
+    field('outreachActivity', 'dialerOutcome', 'TEXT'),
+    field('outreachActivity', 'callResult', 'TEXT'),
+    field('outreachActivity', 'callDurationSeconds', 'NUMBER'),
+    field('outreachActivity', 'recordingUrl', 'TEXT'),
     field('outreachActivity', 'activityType', 'SELECT'),
     field('outreachActivity', 'name', 'TEXT'),
   ];

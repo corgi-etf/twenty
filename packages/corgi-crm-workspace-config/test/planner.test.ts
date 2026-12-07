@@ -45,9 +45,19 @@ const object = (
                     ? 'Notes'
                     : name === 'emailBody'
                       ? 'Email body'
-                      : name === 'outcome'
-                        ? 'Outcome'
-                        : name,
+                      : name === 'dialerSourceKey'
+                        ? 'Dialer source key'
+                        : name === 'dialerOutcome'
+                          ? 'Dialer outcome'
+                          : name === 'callResult'
+                            ? 'Call result'
+                            : name === 'callDurationSeconds'
+                              ? 'Call duration (seconds)'
+                              : name === 'recordingUrl'
+                                ? 'Recording URL'
+                                : name === 'outcome'
+                                  ? 'Outcome'
+                                  : name,
     type,
   })),
 });
@@ -58,6 +68,7 @@ const snapshot = (): WorkspaceConfigSnapshot => {
       ['name', 'FULL_NAME'],
       ['historicalOwner', 'RELATION'],
       ['address', 'ADDRESS'],
+      ['phones', 'PHONES'],
       ['firmPhone', 'TEXT'],
       ['linkedinLink', 'LINKS'],
       ['leadStatus', 'TEXT'],
@@ -97,6 +108,11 @@ const snapshot = (): WorkspaceConfigSnapshot => {
       ['occurredAt', 'DATE_TIME'],
       ['notes', 'TEXT'],
       ['emailBody', 'TEXT'],
+      ['dialerSourceKey', 'TEXT'],
+      ['dialerOutcome', 'TEXT'],
+      ['callResult', 'TEXT'],
+      ['callDurationSeconds', 'NUMBER'],
+      ['recordingUrl', 'TEXT'],
       ['createdAt', 'DATE_TIME'],
     ]),
     object('workspaceMember'),
@@ -533,6 +549,44 @@ test('bootstraps territory fields before planning the exact sales layout', () =>
   assert.equal(firstPlan.layout, null);
 });
 
+test('bootstraps native company phones and dialer projection fields before layout', () => {
+  const value = snapshot();
+  value.objects[0]!.fields = value.objects[0]!.fields.filter(
+    ({ name }) => name !== 'phones',
+  );
+  const dialerFieldNames = new Set([
+    'dialerSourceKey',
+    'dialerOutcome',
+    'callResult',
+    'callDurationSeconds',
+    'recordingUrl',
+  ]);
+  value.objects[6]!.fields = value.objects[6]!.fields.filter(
+    ({ name }) => !dialerFieldNames.has(name),
+  );
+
+  const plan = buildWorkspaceConfigPlan(value);
+
+  assert.deepEqual(
+    plan.metadataFieldsToCreate
+      .filter(({ name }) => name === 'phones' || dialerFieldNames.has(name))
+      .map(({ name, label, type }) => ({ name, label, type })),
+    [
+      { name: 'phones', label: 'Phones', type: 'PHONES' },
+      { name: 'dialerSourceKey', label: 'Dialer source key', type: 'TEXT' },
+      { name: 'dialerOutcome', label: 'Dialer outcome', type: 'TEXT' },
+      { name: 'callResult', label: 'Call result', type: 'TEXT' },
+      {
+        name: 'callDurationSeconds',
+        label: 'Call duration (seconds)',
+        type: 'NUMBER',
+      },
+      { name: 'recordingUrl', label: 'Recording URL', type: 'TEXT' },
+    ],
+  );
+  assert.equal(plan.layout, null);
+});
+
 test('converges navigation, Follow-ups, company fields, and state sorting', () => {
   const value = snapshot();
   const company = value.objects[0]!;
@@ -561,6 +615,7 @@ test('converges navigation, Follow-ups, company fields, and state sorting', () =
     'stateRegion',
     'postalCode',
     'address',
+    'phones',
     'firmPhone',
     'linkedinLink',
     'leadStatus',
@@ -656,6 +711,10 @@ test('converges navigation, Follow-ups, company fields, and state sorting', () =
       'occurredAt',
       'outcome',
       'emailBody',
+      'dialerOutcome',
+      'callResult',
+      'callDurationSeconds',
+      'recordingUrl',
       'followUpDate',
       'notes',
     ].map((name, position) => ({
@@ -1028,6 +1087,11 @@ test('requires the exact quick-log scalar field types before planning mutations'
     ['outcome', 'TEXT'],
     ['notes', 'TEXT'],
     ['emailBody', 'TEXT'],
+    ['dialerSourceKey', 'TEXT'],
+    ['dialerOutcome', 'TEXT'],
+    ['callResult', 'TEXT'],
+    ['callDurationSeconds', 'NUMBER'],
+    ['recordingUrl', 'TEXT'],
     ['occurredAt', 'DATE_TIME'],
     ['followUpDate', 'DATE'],
   ] as const) {
@@ -1203,6 +1267,10 @@ test('converges company and Follow-ups column widths', () => {
           'wholesaler',
           'outcome',
           'emailBody',
+          'dialerOutcome',
+          'callResult',
+          'callDurationSeconds',
+          'recordingUrl',
           'followUpDate',
           'occurredAt',
           'notes',
@@ -1215,9 +1283,13 @@ test('converges company and Follow-ups column widths', () => {
             ? 210
             : field.name === 'emailBody'
               ? 600
-              : field.name === 'notes'
-                ? 250
-                : 150,
+              : field.name === 'recordingUrl'
+                ? 300
+                : field.name === 'dialerOutcome' || field.name === 'callResult'
+                  ? 180
+                  : field.name === 'notes'
+                    ? 250
+                    : 150,
       })),
   );
   assert.ok(

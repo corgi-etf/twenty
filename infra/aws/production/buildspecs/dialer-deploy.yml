@@ -1,0 +1,197 @@
+version: 0.2
+
+env:
+  shell: bash
+
+phases:
+  pre_build:
+    commands:
+      - |
+        set -euo pipefail
+
+        CALLER_ACCOUNT="$(aws sts get-caller-identity --query Account --output text)"
+        [[ "${CALLER_ACCOUNT}" == "${EXPECTED_AWS_ACCOUNT}" ]]
+        [[ -n "${TWENTY_API_KEY:-}" ]]
+        [[ -f release.json ]]
+        [[ -f manifest.json ]]
+        [[ -f release-compatibility.json ]]
+        [[ -f checksums.sha256 ]]
+
+        APP_ID="$(jq -r '.applicationUniversalIdentifier' release.json)"
+        VERSION="$(jq -r '.version' release.json)"
+        SOURCE_SHA="$(jq -r '.sourceSha' release.json)"
+        SOURCE_TAG="$(jq -r '.sourceTag' release.json)"
+        TARBALL_NAME="$(jq -r '.tarball' release.json)"
+        TARBALL_SHA256="$(jq -r '.tarballSha256' release.json)"
+        EVIDENCE_KEY="$(jq -r '.evidenceKey' release.json)"
+        UPSTREAM_SOURCE_REPOSITORY="$(jq -r '.sourceRepository' release.json)"
+        RELEASE_SOURCE_REPOSITORY="$(jq -r '.releaseSourceRepository' release.json)"
+
+        [[ "${APP_ID}" == "4283439d-d91e-4af0-9c51-611f3daf9eb5" ]]
+        [[ "${APP_ID}" == "${DIALER_APP_ID}" ]]
+        [[ "${VERSION}" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+        [[ "${SOURCE_TAG}" == "v${VERSION}" ]]
+        [[ "${SOURCE_SHA}" =~ ^[0-9a-f]{40}$ ]]
+        [[ "${TARBALL_NAME}" == "corgi-dialer-${VERSION}.tgz" ]]
+        [[ "${TARBALL_SHA256}" =~ ^[0-9a-f]{64}$ ]]
+        [[ "${EVIDENCE_KEY}" == "${EVIDENCE_PREFIX}/${VERSION}/${SOURCE_SHA}" ]]
+        [[ "${UPSTREAM_SOURCE_REPOSITORY}" == "${DIALER_PACKAGE_UPSTREAM_REPOSITORY}" ]]
+        [[ "${RELEASE_SOURCE_REPOSITORY}" == "${DIALER_SOURCE_REPOSITORY}" ]]
+        [[ -f "${TARBALL_NAME}" ]]
+
+        sha256sum --check checksums.sha256
+        [[ "$(sha256sum "${TARBALL_NAME}" | awk '{print $1}')" == "${TARBALL_SHA256}" ]]
+        jq -e --arg app_id "${APP_ID}" '.application.universalIdentifier == $app_id' manifest.json >/dev/null
+        jq -e --arg app_id "${APP_ID}" --arg twenty_version "${CRM_TWENTY_VERSION}" '
+          .schemaVersion == 1 and
+          .applicationUniversalIdentifier == $app_id and
+          (.supportedTwentyVersions | index($twenty_version) != null)
+        ' release-compatibility.json >/dev/null
+
+        EVIDENCE_DIR="$(mktemp -d)"
+        for file in "${TARBALL_NAME}" manifest.json release-compatibility.json checksums.sha256 release.json; do
+          aws s3api get-object \
+            --bucket "${EVIDENCE_BUCKET}" \
+            --key "${EVIDENCE_KEY}/${file}" \
+            "${EVIDENCE_DIR}/${file}" \
+            >/dev/null
+          cmp "${file}" "${EVIDENCE_DIR}/${file}"
+        done
+
+        curl --fail --show-error --silent --max-time 30 "${TWENTY_URL}/healthz" >/dev/null
+        export APP_ID VERSION TARBALL_NAME
+  build:
+    commands:
+      - |
+        set -euo pipefail
+
+        APP_ID="$(jq -r '.applicationUniversalIdentifier' release.json)"
+        VERSION="$(jq -r '.version' release.json)"
+        SOURCE_SHA="$(jq -r '.sourceSha' release.json)"
+        TARBALL_NAME="$(jq -r '.tarball' release.json)"
+        TARBALL_SHA256="$(jq -r '.tarballSha256' release.json)"
+        EVIDENCE_KEY="$(jq -r '.evidenceKey' release.json)"
+
+        AUTH_HEADER_FILE="$(mktemp)"
+        CHECKPOINT_HEAD_ERROR_FILE="$(mktemp)"
+        chmod 600 "${AUTH_HEADER_FILE}"
+        printf 'Authorization: Bearer %s\n' "${TWENTY_API_KEY}" > "${AUTH_HEADER_FILE}"
+        cleanup_deploy_files() {
+          rm -f "${AUTH_HEADER_FILE}" "${CHECKPOINT_HEAD_ERROR_FILE}" "${REGISTRY_UPLOAD_CHECKPOINT_FILE:-}" "${EXISTING_REGISTRY_UPLOAD_CHECKPOINT_FILE:-}"
+        }
+        trap cleanup_deploy_files EXIT
+
+        metadata_curl() {
+          curl --fail --show-error --silent \
+            -H "@${AUTH_HEADER_FILE}" \
+            "$@"
+        }
+
+        REGISTRY_UPLOAD_CHECKPOINT_KEY="${EVIDENCE_KEY}/registry-upload/${APP_ID}/${TARBALL_SHA256}.json"
+        REGISTRY_UPLOAD_CHECKPOINT_FILE="$(mktemp)"
+        EXISTING_REGISTRY_UPLOAD_CHECKPOINT_FILE="$(mktemp)"
+        jq -nS \
+          --arg applicationUniversalIdentifier "${APP_ID}" \
+          --arg version "${VERSION}" \
+          --arg sourceSha "${SOURCE_SHA}" \
+          --arg tarballSha256 "${TARBALL_SHA256}" '{
+            schemaVersion: 1,
+            applicationUniversalIdentifier: $applicationUniversalIdentifier,
+            version: $version,
+            sourceSha: $sourceSha,
+            tarballSha256: $tarballSha256
+          }' > "${REGISTRY_UPLOAD_CHECKPOINT_FILE}"
+
+        SKIP_UPLOAD=false
+        if aws s3api head-object \
+          --bucket "${EVIDENCE_BUCKET}" \
+          --key "${REGISTRY_UPLOAD_CHECKPOINT_KEY}" \
+          >/dev/null 2>"${CHECKPOINT_HEAD_ERROR_FILE}"; then
+          aws s3api get-object \
+            --bucket "${EVIDENCE_BUCKET}" \
+            --key "${REGISTRY_UPLOAD_CHECKPOINT_KEY}" \
+            "${EXISTING_REGISTRY_UPLOAD_CHECKPOINT_FILE}" \
+            >/dev/null
+          if ! cmp --silent "${REGISTRY_UPLOAD_CHECKPOINT_FILE}" "${EXISTING_REGISTRY_UPLOAD_CHECKPOINT_FILE}"; then
+            printf 'Registry upload checkpoint conflict at s3://%s/%s\n' "${EVIDENCE_BUCKET}" "${REGISTRY_UPLOAD_CHECKPOINT_KEY}" >&2
+            exit 1
+          fi
+          SKIP_UPLOAD=true
+          printf 'Reusing exact registry upload checkpoint for Corgi Dialer %s.\n' "${VERSION}"
+        elif ! grep -Eq '404|Not Found|NoSuchKey' "${CHECKPOINT_HEAD_ERROR_FILE}"; then
+          printf 'Could not verify registry upload checkpoint: ' >&2
+          sed 's/[[:space:]]\+/ /g' "${CHECKPOINT_HEAD_ERROR_FILE}" >&2
+          exit 1
+        fi
+
+        if [[ "${SKIP_UPLOAD}" != "true" ]]; then
+          UPLOAD_OPERATIONS="$(jq -nc --arg app_id "${APP_ID}" '{
+            query: "mutation UploadAppTarball($file: Upload!, $universalIdentifier: String) { uploadAppTarball(file: $file, universalIdentifier: $universalIdentifier) { id universalIdentifier name } }",
+            variables: {file: null, universalIdentifier: $app_id}
+          }')"
+          UPLOAD_MAP='{"0":["variables.file"]}'
+          UPLOAD_RESPONSE="$(metadata_curl --max-time 120 \
+            -F "operations=${UPLOAD_OPERATIONS}" \
+            -F "map=${UPLOAD_MAP}" \
+            -F "0=@${TARBALL_NAME};type=application/gzip" \
+            "${TWENTY_URL}/metadata")"
+          jq -e --arg app_id "${APP_ID}" '
+            ((.errors // []) | length == 0) and
+            (.data.uploadAppTarball.universalIdentifier == $app_id)
+          ' <<<"${UPLOAD_RESPONSE}" >/dev/null
+
+          if ! aws s3api put-object \
+            --bucket "${EVIDENCE_BUCKET}" \
+            --key "${REGISTRY_UPLOAD_CHECKPOINT_KEY}" \
+            --body "${REGISTRY_UPLOAD_CHECKPOINT_FILE}" \
+            --if-none-match '*' \
+            >/dev/null; then
+            aws s3api get-object \
+              --bucket "${EVIDENCE_BUCKET}" \
+              --key "${REGISTRY_UPLOAD_CHECKPOINT_KEY}" \
+              "${EXISTING_REGISTRY_UPLOAD_CHECKPOINT_FILE}" \
+              >/dev/null
+            if ! cmp --silent "${REGISTRY_UPLOAD_CHECKPOINT_FILE}" "${EXISTING_REGISTRY_UPLOAD_CHECKPOINT_FILE}"; then
+              printf 'Registry upload checkpoint conflict at s3://%s/%s\n' "${EVIDENCE_BUCKET}" "${REGISTRY_UPLOAD_CHECKPOINT_KEY}" >&2
+              exit 1
+            fi
+          fi
+        fi
+
+        INSTALL_PAYLOAD="$(jq -nc --arg app_id "${APP_ID}" --arg version "${VERSION}" '{
+          query: "mutation InstallApplication($id: String!, $version: String!) { installApplication(universalIdentifier: $id, version: $version) { universalIdentifier version state } }",
+          variables: {id: $app_id, version: $version}
+        }')"
+        INSTALL_RESPONSE="$(metadata_curl --max-time 120 \
+          -H 'Content-Type: application/json' \
+          --data "${INSTALL_PAYLOAD}" \
+          "${TWENTY_URL}/metadata")"
+
+        READBACK_PAYLOAD="$(jq -nc --arg app_id "${APP_ID}" '{
+          query: "query FindOneApplication($id: UUID!) { findOneApplication(universalIdentifier: $id) { universalIdentifier version state } }",
+          variables: {id: $app_id}
+        }')"
+        INSTALLED=""
+        for attempt in $(seq 1 12); do
+          READBACK_RESPONSE="$(metadata_curl --max-time 30 \
+            -H 'Content-Type: application/json' \
+            --data "${READBACK_PAYLOAD}" \
+            "${TWENTY_URL}/metadata")"
+          INSTALLED="$(jq -r '.data.findOneApplication.version // empty' <<<"${READBACK_RESPONSE}")"
+          STATE="$(jq -r '.data.findOneApplication.state // empty' <<<"${READBACK_RESPONSE}")"
+          if [[ "${INSTALLED}" == "${VERSION}" && "${STATE}" == "INSTALLED" ]]; then
+            break
+          fi
+          sleep 10
+        done
+
+        if [[ "${INSTALLED}" != "${VERSION}" || "${STATE}" != "INSTALLED" ]]; then
+          jq -c '{installErrors: (.errors // []), installData: (.data // null)}' <<<"${INSTALL_RESPONSE}" >&2
+          jq -c '{readbackErrors: (.errors // []), readbackData: (.data // null)}' <<<"${READBACK_RESPONSE}" >&2
+          exit 1
+        fi
+
+        aws cloudwatch put-metric-data \
+          --namespace CorgiCRM/DialerRelease \
+          --metric-data "MetricName=ReleaseSucceeded,Value=1,Unit=Count,Dimensions=[{Name=Application,Value=CorgiDialer}]"
+        printf 'Installed Corgi Dialer %s (%s).\n' "${VERSION}" "${APP_ID}"

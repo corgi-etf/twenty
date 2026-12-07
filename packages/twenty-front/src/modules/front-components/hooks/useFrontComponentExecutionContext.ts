@@ -1,4 +1,5 @@
 import { useObjectMetadataItems } from '@/object-metadata/hooks/useObjectMetadataItems';
+import { objectMetadataItemFamilySelector } from '@/object-metadata/states/objectMetadataItemFamilySelector';
 import { getFieldMetadataItemById } from '@/object-metadata/utils/getFieldMetadataItemById';
 import { resolveOpenRecordIn } from '@/object-record/record-index/utils/resolveOpenRecordIn';
 import { useSetAtomState } from '@/ui/utilities/state/jotai/hooks/useSetAtomState';
@@ -20,6 +21,7 @@ import {
   OpenRecordIn,
   SidePanelPages,
   type EnqueueSnackbarParams,
+  type RecordGqlOperationFilter,
 } from 'twenty-shared/types';
 import { type AppLocale } from 'twenty-shared/translations';
 
@@ -43,6 +45,7 @@ import { useSidePanelMenu } from '@/side-panel/hooks/useSidePanelMenu';
 import { setRecordPageActiveTabId } from '@/page-layout/utils/setRecordPageActiveTabId';
 import { sidePanelSearchState } from '@/side-panel/states/sidePanelSearchState';
 import { useSnackBar } from '@/ui/feedback/snack-bar-manager/hooks/useSnackBar';
+import { useAtomFamilySelectorValue } from '@/ui/utilities/state/jotai/hooks/useAtomFamilySelectorValue';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { useSetAtomFamilyState } from '@/ui/utilities/state/jotai/hooks/useSetAtomFamilyState';
 import { useStore } from 'jotai';
@@ -117,6 +120,8 @@ export const useFrontComponentExecutionContext = ({
   applicationId,
   commandMenuItemId,
   selectedRecordIds,
+  selectedRecordsFilter,
+  objectNameSingular,
   timelineActivityId,
   colorScheme,
 }: {
@@ -124,6 +129,8 @@ export const useFrontComponentExecutionContext = ({
   applicationId: string;
   commandMenuItemId?: string;
   selectedRecordIds?: string[];
+  selectedRecordsFilter?: RecordGqlOperationFilter | null;
+  objectNameSingular?: string;
   timelineActivityId?: string;
   colorScheme: 'light' | 'dark';
 }): {
@@ -148,6 +155,13 @@ export const useFrontComponentExecutionContext = ({
   const { openFrontComponentInSidePanel } = useOpenFrontComponentInSidePanel();
   const isMobile = useIsMobile();
   const { objectMetadataItems } = useObjectMetadataItems();
+  const selectedObjectMetadataItem = useAtomFamilySelectorValue(
+    objectMetadataItemFamilySelector,
+    {
+      objectName: objectNameSingular ?? '',
+      objectNameType: 'singular',
+    },
+  );
   const setSidePanelSearch = useSetAtomState(sidePanelSearchState);
   const { getIcon } = useIcons();
   const unmountEngineCommand = useUnmountCommand();
@@ -339,13 +353,12 @@ export const useFrontComponentExecutionContext = ({
       }
 
       if (params.page === SidePanelPages.ViewFrontComponent) {
-        const recordContext =
-          isDefined(params.recordId) && isDefined(params.objectNameSingular)
-            ? {
-                recordId: params.recordId,
-                objectNameSingular: params.objectNameSingular,
-              }
-            : undefined;
+        const recordContext = isDefined(params.objectNameSingular)
+          ? {
+              objectNameSingular: params.objectNameSingular,
+              recordId: params.recordId,
+            }
+          : undefined;
 
         openFrontComponentInSidePanel({
           frontComponentId: params.frontComponentId,
@@ -440,6 +453,14 @@ export const useFrontComponentExecutionContext = ({
     userId: currentUser?.id ?? null,
     recordId: selectedRecordIds?.length === 1 ? selectedRecordIds[0] : null,
     selectedRecordIds: selectedRecordIds ?? [],
+    selectedRecordsFilter: selectedRecordsFilter ?? null,
+    selectedObjectMetadata: isDefined(selectedObjectMetadataItem)
+      ? {
+          id: selectedObjectMetadataItem.id,
+          nameSingular: selectedObjectMetadataItem.nameSingular,
+          namePlural: selectedObjectMetadataItem.namePlural,
+        }
+      : null,
     timelineActivityId: timelineActivityId ?? null,
     colorScheme,
     // i18n.locale is a Lingui string; the host is always configured with the
