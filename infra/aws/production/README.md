@@ -136,8 +136,53 @@ logic functions does not enable the AI code interpreter. A Lambda-backed logic
 function driver is the planned hardening path when sandboxed isolation is
 required.
 
+### External Corgi Dialer release pipeline
+
+`crm-production-dialer-release` packages the independently versioned
+`Corgi-Star/corgi-dialer` repository through AWS CodePipeline and two isolated
+CodeBuild projects. It does not use GitHub Actions or the CRM application build.
+The source tag is the release approval: the trusted package build accepts only
+one exact stable `vMAJOR.MINOR.PATCH` tag at the source commit, requires the
+package version and application ID to match, launches a pinned compatible local
+Twenty server for integration tests, and archives checksummed evidence in the
+versioned maintenance bucket. The deploy build receives only that `.release`
+artifact, revalidates it against the append-only evidence, and installs the exact
+version without running package lifecycle scripts.
+
+The initial Terraform defaults are intentionally inert:
+
+- `dialer_release_auto_trigger_enabled = false` suppresses repository events;
+  an operator can manually start a package-only execution after confirming the
+  CodeConnection can read `Corgi-Star/corgi-dialer`.
+- `dialer_release_deploy_enabled = false` omits the deploy stage. Enable it only
+  after the package-only canary and the application kill switch are verified.
+- The secret resource `crm/production/corgi-dialer-deploy` is an empty container.
+  Populate its first version out of band without printing or storing the API key
+  in Terraform, then verify the API key is limited to application management.
+- `release-compatibility.json` in the dialer repository must explicitly include
+  the deployed Twenty version. The package build tests against that exact image.
+- The dialer is allowlisted for global read-only record discovery so it can find
+  phone-bearing custom objects; global update, soft-delete, and destroy remain
+  release-blocking permissions.
+
+Once a package-only execution is green, review a saved plan that first enables
+the deploy stage while leaving automatic triggers disabled. Manually execute and
+verify that exact release. Only then enable automatic tag triggers. A release is
+rolled back by publishing a reviewed forward-fix at a higher semantic version;
+never move or reuse an existing tag and never overwrite evidence.
+
+CodeBuild failures raise CloudWatch alarms, and failed/canceled/stopped pipeline
+executions route to the encrypted `crm-production-ops-alerts` SNS topic. No
+subscription is invented by Terraform; attach an operator-owned destination in
+Terraform when one is selected.
+
 ## Cost and operational notes
 
 The main fixed costs are two NAT gateways, a Multi-AZ `db.t4g.medium`, two `cache.t4g.small` nodes, the ALB, and two continuously running 1-vCPU/2-GiB Fargate tasks. Expect roughly USD 300–450 per month before data transfer, storage growth, logs, and unusually high traffic. The Terraform budget is informational and deliberately has no email subscriber.
 
-Alarms and a `crm-production` dashboard are created, but alarms have no notification actions until an operator-owned destination is selected. RDS, Valkey, the uploads bucket, the ALB, and the state bucket are deletion-protected; teardown requires an explicit reviewed code change.
+General service alarms and a `crm-production` dashboard are created, but general
+service alarms still have no notification actions until an operator-owned
+destination is selected. Dialer release alarms route to the unsubscribed
+operations topic described above. RDS, Valkey, the uploads bucket, the ALB, and
+the state bucket are deletion-protected; teardown requires an explicit reviewed
+code change.

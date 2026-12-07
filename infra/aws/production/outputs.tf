@@ -92,3 +92,28 @@ output "maintenance_bucket_name" {
   description = "Private bucket holding reviewed CRM maintenance previews and apply journals"
   value       = aws_s3_bucket.maintenance.id
 }
+
+output "dialer_release_pipeline_name" {
+  description = "AWS-native Corgi Dialer release pipeline; automatic tag triggers are disabled by default."
+  value       = aws_codepipeline.dialer_release.name
+}
+
+output "dialer_package_build_project_name" {
+  description = "Unprivileged CodeBuild project that verifies and packages Corgi Dialer releases."
+  value       = aws_codebuild_project.dialer_package.name
+}
+
+output "dialer_deploy_build_project_name" {
+  description = "Secret-scoped CodeBuild project that installs a verified Corgi Dialer package."
+  value       = aws_codebuild_project.dialer_deploy.name
+}
+
+output "dialer_deploy_secret_arn" {
+  description = "Empty Secrets Manager container to populate out of band with the Twenty deployment API key."
+  value       = aws_secretsmanager_secret.dialer_deploy.arn
+}
+
+output "ops_alerts_topic_arn" {
+  description = "Encrypted SNS topic for release failures; intentionally has no subscriber until an operator destination is selected."
+  value       = aws_sns_topic.ops_alerts.arn
+}
