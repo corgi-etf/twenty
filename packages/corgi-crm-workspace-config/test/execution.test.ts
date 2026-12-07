@@ -79,13 +79,9 @@ class FakeApi implements WorkspaceConfigApi {
 
   async conditionalPatchCompany(id: string, _updatedAt: string, data: object) {
     this.events.push(`company:${id}`);
-    Object.assign(
-      this.companies.find((company) => company.id === id)!,
-      data,
-      {
-        updatedAt: '2026-09-08T00:00:01.000Z',
-      },
-    );
+    Object.assign(this.companies.find((company) => company.id === id)!, data, {
+      updatedAt: '2026-09-08T00:00:01.000Z',
+    });
   }
 
   async conditionalPatchWholesaler(
