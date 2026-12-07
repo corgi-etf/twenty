@@ -1,6 +1,7 @@
 locals {
   dialer_application_universal_identifier = "4283439d-d91e-4af0-9c51-611f3daf9eb5"
   dialer_pipeline_name                    = "${local.name_prefix}-dialer-release"
+  dialer_pipeline_artifact_prefix         = substr(local.dialer_pipeline_name, 0, 20)
   dialer_evidence_prefix                  = "dialer-releases"
 }
 

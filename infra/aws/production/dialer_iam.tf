@@ -66,7 +66,7 @@ data "aws_iam_policy_document" "dialer_package" {
       test     = "StringLike"
       variable = "s3:prefix"
       values = [
-        "${local.dialer_pipeline_name}/*",
+        "${local.dialer_pipeline_artifact_prefix}/*",
         "${local.dialer_evidence_prefix}/*",
       ]
     }
@@ -81,7 +81,7 @@ data "aws_iam_policy_document" "dialer_package" {
       "s3:PutObject",
     ]
     resources = [
-      "${aws_s3_bucket.maintenance.arn}/${local.dialer_pipeline_name}/*",
+      "${aws_s3_bucket.maintenance.arn}/${local.dialer_pipeline_artifact_prefix}/*",
       "${aws_s3_bucket.maintenance.arn}/${local.dialer_evidence_prefix}/*",
     ]
   }
@@ -128,7 +128,7 @@ data "aws_iam_policy_document" "dialer_deploy" {
       "s3:GetObjectVersion",
     ]
     resources = [
-      "${aws_s3_bucket.maintenance.arn}/${local.dialer_pipeline_name}/*",
+      "${aws_s3_bucket.maintenance.arn}/${local.dialer_pipeline_artifact_prefix}/*",
       "${aws_s3_bucket.maintenance.arn}/${local.dialer_evidence_prefix}/*",
     ]
   }
@@ -206,7 +206,7 @@ data "aws_iam_policy_document" "dialer_pipeline" {
     condition {
       test     = "StringLike"
       variable = "s3:prefix"
-      values   = ["${local.dialer_pipeline_name}/*"]
+      values   = ["${local.dialer_pipeline_artifact_prefix}/*"]
     }
   }
 
@@ -218,7 +218,7 @@ data "aws_iam_policy_document" "dialer_pipeline" {
       "s3:GetObjectVersion",
       "s3:PutObject",
     ]
-    resources = ["${aws_s3_bucket.maintenance.arn}/${local.dialer_pipeline_name}/*"]
+    resources = ["${aws_s3_bucket.maintenance.arn}/${local.dialer_pipeline_artifact_prefix}/*"]
   }
 
   statement {

@@ -69,6 +69,14 @@ test('separates package verification from the production-secret deployer', () =>
   expect(packagePolicy).not.toContain('ecs:UpdateService');
 });
 
+test("scopes artifact access to CodePipeline's deterministic 20-character prefix", () => {
+  expect(releaseTerraform).toMatch(
+    /dialer_pipeline_artifact_prefix\s+= substr\(local\.dialer_pipeline_name, 0, 20\)/u,
+  );
+  expect(releaseIam).toContain('${local.dialer_pipeline_artifact_prefix}/*');
+  expect(releaseIam).not.toContain('${local.dialer_pipeline_name}/*');
+});
+
 test('builds and proves one exact external package before promotion', () => {
   for (const command of [
     'yarn install --immutable',

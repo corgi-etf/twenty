@@ -154,6 +154,11 @@ versioned maintenance bucket. The deploy build receives only that `.release`
 artifact, revalidates it against the append-only evidence, and installs the exact
 version without running package lifecycle scripts.
 
+CodePipeline stores transient stage artifacts under the first 20 characters of
+the pipeline name (`crm-production-diale`). IAM derives that prefix from the
+same pipeline-name local; the separate `dialer-releases/` evidence prefix is not
+truncated.
+
 Upstream changes are never deployed from a moving branch. They are reviewed and
 merged into the release mirror, assigned a new package version, and published
 with a new annotated semantic-version tag. That tag is the only automatic AWS
