@@ -121,6 +121,19 @@ data "aws_iam_policy_document" "dialer_deploy" {
   }
 
   statement {
+    sid       = "ListDialerRegistryUploadCheckpoints"
+    effect    = "Allow"
+    actions   = ["s3:ListBucket"]
+    resources = [aws_s3_bucket.maintenance.arn]
+
+    condition {
+      test     = "StringLike"
+      variable = "s3:prefix"
+      values   = ["${local.dialer_evidence_prefix}/*/*/registry-upload/${local.dialer_application_universal_identifier}/*.json"]
+    }
+  }
+
+  statement {
     sid    = "ReadVerifiedDialerArtifacts"
     effect = "Allow"
     actions = [
