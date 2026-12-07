@@ -7,7 +7,7 @@ import { EMPTY_COMMAND_MENU_CONTEXT_API } from '@/command-menu-item/constants/Em
 import { CommandMenuContext } from '@/command-menu-item/contexts/CommandMenuContext';
 import { useCommandMenuItemClick } from '@/command-menu-item/hooks/useCommandMenuItemClick';
 import { CommandMenuItemContainerType } from '@/command-menu-item/types/CommandMenuItemContainerType';
-import { type CommandMenuItemDefinition } from '@/command-menu-item/types/CommandMenuItemDefinition';
+import { type CommandMenuItemFieldsFragment } from '~/generated-metadata/graphql';
 
 const mockOpenFrontComponentInSidePanel = jest.fn();
 const mockMountCommand = jest.fn();
@@ -55,7 +55,7 @@ const FRONT_COMPONENT_COMMAND_MENU_ITEM = {
     name: 'front-component',
     isHeadless: false,
   },
-} as CommandMenuItemDefinition;
+} as CommandMenuItemFieldsFragment;
 
 const getWrapper =
   (commandMenuContextApi: CommandMenuContextApi) =>
