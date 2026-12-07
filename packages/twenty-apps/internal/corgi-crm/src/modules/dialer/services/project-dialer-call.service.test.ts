@@ -7,9 +7,7 @@ import type {
 } from 'src/modules/dialer/dialer-projection.types';
 import { projectDialerCall } from 'src/modules/dialer/services/project-dialer-call.service';
 
-const call = (
-  overrides: Partial<DialerCallRecord> = {},
-): DialerCallRecord => ({
+const call = (overrides: Partial<DialerCallRecord> = {}): DialerCallRecord => ({
   id: '10000000-0000-4000-8000-000000000001',
   attemptId: 'attempt-1',
   name: 'Call Acme',
@@ -121,6 +119,55 @@ describe('projectDialerCall', () => {
     });
   });
 
+  it('treats reordered null optional fields as unchanged and falls back to the joined person id', async () => {
+    const record = call({
+      personId: null,
+      notes: null,
+      outcome: null,
+      callResult: null,
+      durationSeconds: null,
+      recording: null,
+    });
+    const { repo, state } = repository(record);
+    const first = await projectDialerCall({
+      dialerCallId: record.id,
+      repository: repo,
+      wholesalerReader: wholesalers,
+    });
+    const activityId = 'activityId' in first ? first.activityId : undefined;
+    if (!activityId) throw new Error('Expected projected activity');
+    const created = state.get(activityId)!;
+    state.set(activityId, {
+      recordingUrl: null,
+      callDurationSeconds: null,
+      callResult: null,
+      dialerOutcome: null,
+      notes: null,
+      outcome: created.outcome,
+      activityType: created.activityType,
+      wholesalerId: created.wholesalerId,
+      contactId: created.contactId,
+      companyId: created.companyId,
+      dialerSourceKey: created.dialerSourceKey,
+      occurredAt: created.occurredAt,
+      name: created.name,
+      id: created.id,
+    } as unknown as DialerOutreachProjection);
+
+    await expect(
+      projectDialerCall({
+        dialerCallId: record.id,
+        repository: repo,
+        wholesalerReader: wholesalers,
+      }),
+    ).resolves.toEqual({
+      status: 'unchanged',
+      activityId,
+    });
+    expect(created.contactId).toBe(record.person?.id);
+    expect(repo.updateOutreachActivity).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['VOICEMAIL', 'CONNECTED', 'left_voicemail'],
     ['NO_ANSWER', 'NO_ANSWER', 'no_response'],
@@ -129,19 +176,20 @@ describe('projectDialerCall', () => {
     ['DNC', 'CONNECTED', 'not_interested'],
     [null, 'FAILED', 'no_response'],
     [null, 'IN_PROGRESS', 'other'],
-  ])('maps dialer outcome %s and result %s to %s', async (outcome, result, expected) => {
-    const { repo, state } = repository(
-      call({ outcome, callResult: result }),
-    );
+  ])(
+    'maps dialer outcome %s and result %s to %s',
+    async (outcome, result, expected) => {
+      const { repo, state } = repository(call({ outcome, callResult: result }));
 
-    await projectDialerCall({
-      dialerCallId: call().id,
-      repository: repo,
-      wholesalerReader: wholesalers,
-    });
+      await projectDialerCall({
+        dialerCallId: call().id,
+        repository: repo,
+        wholesalerReader: wholesalers,
+      });
 
-    expect([...state.values()][0]?.outcome).toBe(expected);
-  });
+      expect([...state.values()][0]?.outcome).toBe(expected);
+    },
+  );
 
   it('uses the direct company when no person is linked', async () => {
     const { repo, state } = repository(

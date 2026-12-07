@@ -60,7 +60,9 @@ const recordingUrl = (record: DialerCallRecord): string | undefined => {
   if (!raw) return undefined;
   try {
     const parsed = new URL(raw);
-    return ['http:', 'https:'].includes(parsed.protocol) ? parsed.toString() : undefined;
+    return ['http:', 'https:'].includes(parsed.protocol)
+      ? parsed.toString()
+      : undefined;
   } catch {
     return undefined;
   }
@@ -74,16 +76,21 @@ const projectionFrom = ({
   wholesalerId: string;
 }): DialerOutreachProjection | null => {
   const company = record.company ?? record.person?.company ?? null;
-  const companyId = optionalText(record.companyId) ??
+  const companyId =
+    optionalText(record.companyId) ??
     optionalText(company?.id) ??
     optionalText(record.person?.companyId);
   if (!companyId) return null;
-  const occurredAt = optionalText(record.calledAt) ?? optionalText(record.createdAt);
+  const occurredAt =
+    optionalText(record.calledAt) ?? optionalText(record.createdAt);
   if (!occurredAt || !Number.isFinite(Date.parse(occurredAt))) {
     throw new Error('Dialer call has no valid occurred-at time');
   }
   const sourceKey = `corgi-dialer:${optionalText(record.attemptId) ?? record.id}`;
   const duration = record.durationSeconds;
+  const contactId =
+    optionalText(record.personId) ?? optionalText(record.person?.id);
+  const normalizedRecordingUrl = recordingUrl(record);
   return {
     id: deterministicCorgiUuid('dialer-outreach-activity', sourceKey),
     name: formatActivityName({
@@ -92,7 +99,7 @@ const projectionFrom = ({
       occurredAt,
     }),
     companyId,
-    ...(optionalText(record.personId) ? { contactId: record.personId! } : {}),
+    ...(contactId ? { contactId } : {}),
     wholesalerId,
     activityType: 'PHONE_CALL',
     outcome: normalizeDialerOutcome(record.outcome, record.callResult),
@@ -105,17 +112,39 @@ const projectionFrom = ({
     ...(optionalText(record.callResult)
       ? { callResult: record.callResult!.trim() }
       : {}),
-    ...(typeof duration === 'number' && Number.isFinite(duration) && duration >= 0
+    ...(typeof duration === 'number' &&
+    Number.isFinite(duration) &&
+    duration >= 0
       ? { callDurationSeconds: duration }
       : {}),
-    ...(recordingUrl(record) ? { recordingUrl: recordingUrl(record)! } : {}),
+    ...(normalizedRecordingUrl ? { recordingUrl: normalizedRecordingUrl } : {}),
   };
 };
+
+const PROJECTION_FIELDS = [
+  'id',
+  'name',
+  'companyId',
+  'contactId',
+  'wholesalerId',
+  'activityType',
+  'outcome',
+  'notes',
+  'occurredAt',
+  'dialerSourceKey',
+  'dialerOutcome',
+  'callResult',
+  'callDurationSeconds',
+  'recordingUrl',
+] as const satisfies readonly (keyof DialerOutreachProjection)[];
 
 const sameProjection = (
   left: DialerOutreachProjection,
   right: DialerOutreachProjection,
-) => JSON.stringify(left) === JSON.stringify(right);
+): boolean =>
+  PROJECTION_FIELDS.every(
+    (field) => (left[field] ?? null) === (right[field] ?? null),
+  );
 
 export const projectDialerCall = async ({
   dialerCallId,
@@ -130,13 +159,16 @@ export const projectDialerCall = async ({
   if (!record) return { status: 'skipped', reason: 'missing_call' } as const;
   const workspaceMemberId = optionalText(record.createdBy?.workspaceMemberId);
   if (!workspaceMemberId) {
-    throw new Error('Dialer call creator does not identify exactly one wholesaler');
+    throw new Error(
+      'Dialer call creator does not identify exactly one wholesaler',
+    );
   }
-  const wholesalers = await wholesalerReader.findByWorkspaceMemberId(
-    workspaceMemberId,
-  );
+  const wholesalers =
+    await wholesalerReader.findByWorkspaceMemberId(workspaceMemberId);
   if (wholesalers.length !== 1 || !optionalText(wholesalers[0]?.id)) {
-    throw new Error('Dialer call creator does not identify exactly one wholesaler');
+    throw new Error(
+      'Dialer call creator does not identify exactly one wholesaler',
+    );
   }
   const projection = projectionFrom({
     record,
@@ -155,7 +187,8 @@ export const projectDialerCall = async ({
   if (existing) {
     const { id, ...update } = projection;
     const saved = await repository.updateOutreachActivity(id, update);
-    if (saved.id !== id) throw new Error('Dialer outreach update returned another record');
+    if (saved.id !== id)
+      throw new Error('Dialer outreach update returned another record');
     return { status: 'updated', activityId: id } as const;
   }
   const saved = await repository.createOutreachActivity(projection);
