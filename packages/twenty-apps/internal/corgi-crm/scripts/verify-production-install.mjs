@@ -23,6 +23,8 @@ const MEETING_BOOKING_STATUS_FUNCTION_ID =
 const MEETING_BOOKED_ALERT_FUNCTION_ID = '4d407d33-c0b2-4f8e-8300-be86c2e3dc7d';
 const MEETING_NOTIFICATION_WORKER_ID = 'fb84094f-d44a-4180-9f50-ff7971f670e6';
 const REPORT_RUNTIME_VERIFICATION_ID = '8d6ea72a-aa6f-4a1c-83a7-ad539819bd47';
+const DIALER_CALL_CREATED_FUNCTION_ID = 'a116ba62-9883-4204-9ced-e1c64091cbda';
+const DIALER_CALL_UPDATED_FUNCTION_ID = 'cf9977c2-2df9-49aa-90b4-445b71830194';
 const APPROVED_ORIGIN = 'https://crm.corgiinvest.com';
 const PAGE_SIZE = 100;
 const MAX_PAGES = 100;
@@ -320,9 +322,9 @@ const verifyApplicationRoleContract = (role, objects) => {
     }
   }
   const permissions = role.objectPermissions ?? [];
-  if (permissions.length !== 14) {
+  if (permissions.length !== 15) {
     throw new Error(
-      'Installed application role must have exactly fourteen object permissions',
+      'Installed application role must have exactly fifteen object permissions',
     );
   }
   const expected = new Map(
@@ -330,6 +332,7 @@ const verifyApplicationRoleContract = (role, objects) => {
       ['workspaceMember', false],
       ['company', false],
       ['person', false],
+      ['dialerCall', false],
       ['wholesaler', true],
       ['outreachActivity', true],
       ['telegramDelivery', true],
@@ -584,6 +587,23 @@ const verifyMeetingApplicationContract = (application) => {
   ) {
     throw new Error('Report runtime verification function must be untriggered');
   }
+};
+
+const verifyDialerApplicationContract = (application) => {
+  exactDatabaseTrigger({
+    application,
+    id: DIALER_CALL_CREATED_FUNCTION_ID,
+    name: 'on-dialer-call-created',
+    settings: { eventName: 'dialerCall.created' },
+    label: 'Dialer call create projection',
+  });
+  exactDatabaseTrigger({
+    application,
+    id: DIALER_CALL_UPDATED_FUNCTION_ID,
+    name: 'on-dialer-call-updated',
+    settings: { eventName: 'dialerCall.updated' },
+    label: 'Dialer call update projection',
+  });
 };
 
 const TELEGRAM_PERSISTENCE_OBJECTS = {
@@ -1399,6 +1419,7 @@ const main = async () => {
   });
   verifyMeetingBookingSchema(metadataObjects, meetingExperience);
   verifyMeetingApplicationContract(application);
+  verifyDialerApplicationContract(application);
   verifyExperienceSchema(metadataObjects, application);
   verifyApplicationRoleContract(
     application.defaultLogicFunctionRole,
@@ -1446,6 +1467,7 @@ export {
   parseResponse,
   resolveCorgiRoleObjectIdentifiers,
   verifyApplicationRoleContract,
+  verifyDialerApplicationContract,
   verifyInstalledApplication,
   verifyMeetingApplicationContract,
   verifyMeetingBookingSchema,

@@ -8,6 +8,7 @@ import {
   buildMeetingCanarySuppression,
   resolveCorgiRoleObjectIdentifiers,
   verifyApplicationRoleContract,
+  verifyDialerApplicationContract,
   verifyInstalledApplication,
   verifyMeetingApplicationContract,
   verifyMeetingBookingSchema,
@@ -329,7 +330,16 @@ describe('application release contract', () => {
     const packageJson = JSON.parse(
       await fs.readFile(new URL('../package.json', import.meta.url), 'utf8'),
     );
-    assert.equal(packageJson.version, '1.4.0');
+    assert.equal(packageJson.version, '1.5.0');
+  });
+
+  it('builds against the SDK generation supported by the live 2.38.1 host', async () => {
+    const packageJson = JSON.parse(
+      await fs.readFile(new URL('../package.json', import.meta.url), 'utf8'),
+    );
+    assert.equal(packageJson.engines.twenty, '>=2.38.1');
+    assert.equal(packageJson.devDependencies['twenty-sdk'], '2.38.0');
+    assert.equal(packageJson.devDependencies['twenty-client-sdk'], '2.38.0');
   });
 
   it('resolves exact custom object universal identifiers from live metadata', () => {
@@ -379,6 +389,7 @@ describe('installed application role verification', () => {
     'workspaceMember',
     'company',
     'person',
+    'dialerCall',
     'wholesaler',
     'outreachActivity',
     'telegramDelivery',
@@ -618,7 +629,7 @@ describe('installed application role verification', () => {
     );
   });
 
-  it('accepts only the exact fourteen-object least-privilege role', () => {
+  it('accepts only the exact fifteen-object least-privilege role', () => {
     assert.doesNotThrow(() => verifyApplicationRoleContract(role, objects));
   });
 
@@ -656,21 +667,20 @@ describe('installed application role verification', () => {
     }
   });
 
-  it('rejects duplicate object permissions even when the count remains fourteen', () => {
+  it('rejects duplicate object permissions even when the count remains fifteen', () => {
     assert.throws(
       () =>
         verifyApplicationRoleContract(
           {
             ...role,
-            objectPermissions: role.objectPermissions.map(
-              (permission, index) =>
-                index === 9
-                  ? {
-                      ...permission,
-                      objectMetadataId:
-                        role.objectPermissions[0].objectMetadataId,
-                    }
-                  : permission,
+            objectPermissions: role.objectPermissions.map((permission, index) =>
+              index === 9
+                ? {
+                    ...permission,
+                    objectMetadataId:
+                      role.objectPermissions[0].objectMetadataId,
+                  }
+                : permission,
             ),
           },
           objects,
@@ -706,7 +716,7 @@ describe('installed application role verification', () => {
           },
           objects,
         ),
-      /exactly fourteen/i,
+      /exactly fifteen/i,
     );
     assert.throws(
       () =>
@@ -970,6 +980,50 @@ describe('installed meeting booking verification', () => {
         /report runtime.*untriggered/i,
       );
     }
+  });
+});
+
+describe('installed Dialer projection verification', () => {
+  const application = {
+    logicFunctions: [
+      {
+        universalIdentifier: 'a116ba62-9883-4204-9ced-e1c64091cbda',
+        name: 'on-dialer-call-created',
+        databaseEventTriggerSettings: { eventName: 'dialerCall.created' },
+      },
+      {
+        universalIdentifier: 'cf9977c2-2df9-49aa-90b4-445b71830194',
+        name: 'on-dialer-call-updated',
+        databaseEventTriggerSettings: { eventName: 'dialerCall.updated' },
+      },
+    ],
+  };
+
+  it('requires both exact Dialer database event triggers', () => {
+    assert.doesNotThrow(() => verifyDialerApplicationContract(application));
+    assert.throws(
+      () =>
+        verifyDialerApplicationContract({
+          logicFunctions: application.logicFunctions.slice(0, 1),
+        }),
+      /Dialer call update/i,
+    );
+    assert.throws(
+      () =>
+        verifyDialerApplicationContract({
+          logicFunctions: application.logicFunctions.map((logicFunction) =>
+            logicFunction.name === 'on-dialer-call-created'
+              ? {
+                  ...logicFunction,
+                  databaseEventTriggerSettings: {
+                    eventName: 'dialerCall.updated',
+                  },
+                }
+              : logicFunction,
+          ),
+        }),
+      /Dialer call create.*invalid/i,
+    );
   });
 });
 

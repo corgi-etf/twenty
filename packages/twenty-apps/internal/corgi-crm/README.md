@@ -34,6 +34,16 @@ or reused.
 Version `1.2.1` adds an opt-in public read path for whole-workspace Telegram
 reports while keeping identity-scoped reads and CRM writes authenticated.
 
+Version `1.5.0` adds the idempotent Dialer-to-Outreach Activity projection. The
+external Dialer package and workspace dialer fields are prerequisites for this
+immutable release; do not publish or install it against a workspace that has
+not completed steps 1 and 2 above. It is built and type-checked against the
+2.38.0 SDK generation and declares compatibility with the live Twenty 2.38.1
+host. Database-event triggers, application-role grants, retryable logic-function
+errors, execution context, and Core GraphQL transport used by the projection all
+exist in that SDK generation; a future SDK bump must raise this tested contract
+deliberately.
+
 The three custom CRM objects predate this app, so their universal identifiers are
 not guessed or committed. Immediately before packaging, use the short-lived
 deployment credential to resolve them from live metadata into the job
@@ -411,7 +421,7 @@ member mapping is handled by the workspace configuration package.
 
 ## Reviewed experience backfill
 
-Install 1.4.0 and verify its metadata before previewing. Run from this directory
+Install 1.5.0 and verify its metadata before previewing. Run from this directory
 with `CORGI_CRM_URL` and `CORGI_CRM_WORKSPACE_ID`. Preview accepts a read-only
 `CORGI_CRM_API_KEY` or an admin session `CORGI_CRM_ACCESS_TOKEN`:
 
@@ -502,7 +512,7 @@ context after the journal is flushed and approval cleanup is confirmed.
 ## Guarded GitHub experience rollout
 
 `.github/workflows/crm-experience-rollout.yml` runs manually on `main` after both
-server and worker are stable on that exact workflow SHA and app 1.4.0 is installed.
+server and worker are stable on that exact workflow SHA and app 1.5.0 is installed.
 It uses the existing `CRM_E2E_LOGIN`, `CRM_E2E_PASSWORD`, and
 `CRM_E2E_WORKSPACE_NAME` administrator session through Chromium and `page.request`.
 It creates no API key. The authenticated workspace must be active **Corgi ETF**
