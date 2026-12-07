@@ -24,6 +24,10 @@ const MANAGED_FOLLOW_UP_VIEW_FIELD_IDS = [
   'c0671000-0000-4000-8000-000000000017',
   'c0671000-0000-4000-8000-000000000018',
   'c0671000-0000-4000-8000-000000000019',
+  'c0671000-0000-4000-8000-000000000020',
+  'c0671000-0000-4000-8000-000000000021',
+  'c0671000-0000-4000-8000-000000000022',
+  'c0671000-0000-4000-8000-000000000023',
 ] as const;
 
 const TERRITORY_FIELD_DEFINITIONS = [
@@ -47,6 +51,7 @@ export const VISIBLE_COMPANY_FIELD_NAMES = [
   'stateRegion',
   'postalCode',
   'address',
+  'phones',
   'firmPhone',
   'linkedinLink',
   'leadStatus',
@@ -85,6 +90,10 @@ const OUTREACH_ACTIVITY_VIEW_FIELD_NAMES = [
   'occurredAt',
   'outcome',
   'emailBody',
+  'dialerOutcome',
+  'callResult',
+  'callDurationSeconds',
+  'recordingUrl',
   'followUpDate',
 ] as const;
 
@@ -139,6 +148,15 @@ const QUICK_LOG_SCALAR_FIELD_DEFINITIONS = [
   { name: 'outcome', label: 'Outcome', type: 'TEXT' },
   { name: 'notes', label: 'Notes', type: 'TEXT' },
   { name: 'emailBody', label: 'Email body', type: 'TEXT' },
+  { name: 'dialerSourceKey', label: 'Dialer source key', type: 'TEXT' },
+  { name: 'dialerOutcome', label: 'Dialer outcome', type: 'TEXT' },
+  { name: 'callResult', label: 'Call result', type: 'TEXT' },
+  {
+    name: 'callDurationSeconds',
+    label: 'Call duration (seconds)',
+    type: 'NUMBER',
+  },
+  { name: 'recordingUrl', label: 'Recording URL', type: 'TEXT' },
   { name: 'occurredAt', label: 'Occurred At', type: 'DATE_TIME' },
   { name: 'followUpDate', label: 'Follow-up Date', type: 'DATE' },
 ] as const;
@@ -177,6 +195,8 @@ const personViewFieldSize = (fieldName: string): number => {
 const followUpViewFieldSize = (fieldName: string): number => {
   if (fieldName === 'company') return 210;
   if (fieldName === 'emailBody') return 600;
+  if (fieldName === 'recordingUrl') return 300;
+  if (fieldName === 'dialerOutcome' || fieldName === 'callResult') return 180;
   if (fieldName === 'notes') return 250;
 
   return 150;
@@ -860,6 +880,20 @@ export const buildWorkspaceMetadataBootstrapPlan = (
   const companyFields = uniqueFieldMap(company);
   const metadataFieldsToCreate: MetadataFieldCreate[] = [];
   const metadataFieldsToUpdate: MetadataFieldUpdate[] = [];
+
+  const phones = companyFields.get('phones');
+  if (!phones) {
+    metadataFieldsToCreate.push({
+      objectMetadataId: company.id,
+      name: 'phones',
+      label: 'Phones',
+      type: 'PHONES',
+    });
+  } else if (phones.type !== 'PHONES') {
+    throw new Error(`Company phones must be PHONES, found ${phones.type}`);
+  } else if (phones.label !== 'Phones') {
+    metadataFieldsToUpdate.push({ id: phones.id, label: 'Phones' });
+  }
 
   for (const definition of TERRITORY_FIELD_DEFINITIONS) {
     const existing = companyFields.get(definition.name);
