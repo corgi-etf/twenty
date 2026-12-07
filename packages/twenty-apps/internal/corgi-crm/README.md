@@ -7,16 +7,20 @@ existing `Wholesaler` object, which was created before this app.
 
 1. Run `crm-workspace-metadata-bootstrap.yml` from the exact SHA deployed to
    both CRM services. Supply its exact successful run and attempt to step 2.
-2. Run `corgi-crm-app-production.yml` from that same exact SHA. It verifies the
+2. Install the Corgi Dialer package in the workspace and verify that its
+   `dialerCall` object is active. The CRM app role deliberately references that
+   external object by universal identifier with read-only access, so publishing
+   or installing the CRM app before the Dialer package exists must fail closed.
+3. Run `corgi-crm-app-production.yml` from that same exact SHA. It verifies the
    bootstrap evidence before its schema preflight, then publishes, installs,
    and reconciles the app-created WorkspaceMember links.
-3. Run `crm-territory-identity-discovery.yml` from the same SHA and supply the
+4. Run `crm-territory-identity-discovery.yml` from the same SHA and supply the
    successful app-install run and attempt. This read-only phase emits only the
    three immutable WorkspaceMember UUIDs and an aggregate hash.
-4. Run `crm-workspace-config.yml` from the same SHA, supplying all three UUIDs
+5. Run `crm-workspace-config.yml` from the same SHA, supplying all three UUIDs
    explicitly plus the discovery run and attempt. The workflow rejects UUIDs
    that differ from the PII-safe discovery artifact before any mutation.
-5. The app workflow exports `CORGI_CRM_WORKSPACE_ID` from the integrity-checked
+6. The app workflow exports `CORGI_CRM_WORKSPACE_ID` from the integrity-checked
    metadata-bootstrap artifact only after it exactly matches the authenticated
    current workspace. No production workspace UUID is embedded in the app or
    verifier. Do not publish or install this tenant-specific app elsewhere.
@@ -45,7 +49,8 @@ It exports `CORGI_CRM_WHOLESALER_OBJECT_UNIVERSAL_IDENTIFIER`,
 `CORGI_CRM_OUTREACH_ACTIVITY_OBJECT_UNIVERSAL_IDENTIFIER`, and
 `CORGI_CRM_LEAD_ASSIGNMENT_OBJECT_UNIVERSAL_IDENTIFIER`. The least-privilege
 role requires all three at build time. The installed verifier checks the exact
-14 object grants, field provenance protection, relation targets, unique indexes,
+15 object grants, including read-only access to the Dialer's `dialerCall`, plus
+field provenance protection, relation targets, unique indexes,
 and database trigger contracts. Ordinary users cannot edit application-managed
 lifecycle timestamps or scheduler provenance.
 

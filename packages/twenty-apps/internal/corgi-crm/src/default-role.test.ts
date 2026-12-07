@@ -13,6 +13,7 @@ import {
   TELEGRAM_DELIVERY_AUDIT_OBJECT_UNIVERSAL_IDENTIFIER,
   TELEGRAM_DELIVERY_OBJECT_UNIVERSAL_IDENTIFIER,
 } from 'src/modules/telegram/telegram-persistence-identifiers';
+import { DIALER_CALL_OBJECT_UNIVERSAL_IDENTIFIER } from 'src/modules/dialer/dialer-identifiers';
 
 const WHOLESALER_OBJECT_ID = '33333333-3333-4333-8333-333333333333';
 const OUTREACH_ACTIVITY_OBJECT_ID = '44444444-4444-4444-8444-444444444444';
@@ -49,11 +50,12 @@ describe('Corgi CRM function role', () => {
     expect(defaultRole.config.rowLevelPermissionPredicateGroups).toEqual([]);
   });
 
-  it('reads only the fourteen required objects and writes only scoped operational data', () => {
+  it('reads only the fifteen required objects and writes only scoped operational data', () => {
     const readOnly = [
       STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS.workspaceMember.universalIdentifier,
       STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS.company.universalIdentifier,
       STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS.person.universalIdentifier,
+      DIALER_CALL_OBJECT_UNIVERSAL_IDENTIFIER,
     ];
     for (const objectUniversalIdentifier of readOnly) {
       expect(permissionFor(objectUniversalIdentifier)).toEqual({
@@ -87,6 +89,6 @@ describe('Corgi CRM function role', () => {
         canDestroyObjectRecords: false,
       });
     }
-    expect(defaultRole.config.objectPermissions).toHaveLength(14);
+    expect(defaultRole.config.objectPermissions).toHaveLength(15);
   });
 });
