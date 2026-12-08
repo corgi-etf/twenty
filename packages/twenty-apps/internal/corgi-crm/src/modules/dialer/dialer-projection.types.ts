@@ -39,6 +39,9 @@ export type DialerOutreachProjection = {
 
 export type DialerProjectionRepository = {
   getDialerCall(id: string): Promise<DialerCallRecord | null>;
+  getCompany(
+    id: string,
+  ): Promise<{ id: string; name?: string | null } | null>;
   getOutreachActivity(id: string): Promise<DialerOutreachProjection | null>;
   createOutreachActivity(
     projection: DialerOutreachProjection,

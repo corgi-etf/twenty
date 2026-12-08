@@ -89,6 +89,30 @@ describe('CoreDialerProjectionRepository', () => {
     }
   });
 
+  it('reads the exact company used to recover a missing joined name', async () => {
+    const request = vi.fn(async () => ({
+      companies: {
+        edges: [{ node: { id: 'company-id', name: 'Acme Advisors' } }],
+      },
+    }));
+    const repository = new CoreDialerProjectionRepository(withRequest(request));
+
+    await expect(repository.getCompany('company-id')).resolves.toEqual({
+      id: 'company-id',
+      name: 'Acme Advisors',
+    });
+    expect(request).toHaveBeenCalledWith(
+      expect.objectContaining({
+        operationName: 'FindDialerCompanyForOutreach',
+        variables: {
+          filter: { id: { eq: 'company-id' } },
+          first: 2,
+        },
+        document: expect.stringContaining('companies'),
+      }),
+    );
+  });
+
   it('reads, creates, and updates the exact deterministic outreach row', async () => {
     const request = vi.fn(
       async ({ operationName }: { operationName: string }) => {

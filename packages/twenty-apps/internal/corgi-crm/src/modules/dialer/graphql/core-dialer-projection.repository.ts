@@ -21,6 +21,14 @@ const FIND_DIALER_CALL = `
   }
 `;
 
+const FIND_COMPANY = `
+  query FindDialerCompanyForOutreach($filter: CompanyFilterInput, $first: Int!) {
+    companies(filter: $filter, first: $first) {
+      edges { node { id name } }
+    }
+  }
+`;
+
 const FIND_OUTREACH_ACTIVITY = `
   query FindDialerOutreachActivity($filter: OutreachActivityFilterInput, $first: Int!) {
     outreachActivities(filter: $filter, first: $first) {
@@ -98,6 +106,25 @@ export class CoreDialerProjectionRepository
     if (!node) return null;
     if (node.id !== id) throw new Error('dialer call response returned another record');
     return node as DialerCallRecord;
+  }
+
+  public async getCompany(
+    id: string,
+  ): Promise<{ id: string; name?: string | null } | null> {
+    const response = await this.transport.request<
+      { companies?: unknown },
+      { filter: { id: { eq: string } }; first: number }
+    >({
+      operationName: 'FindDialerCompanyForOutreach',
+      document: FIND_COMPANY,
+      variables: { filter: { id: { eq: id } }, first: 2 },
+    });
+    const node = oneNode(response.companies, 'dialer company');
+    if (!node) return null;
+    if (node.id !== id) {
+      throw new Error('dialer company response returned another record');
+    }
+    return node as { id: string; name?: string | null };
   }
 
   public async getOutreachActivity(
