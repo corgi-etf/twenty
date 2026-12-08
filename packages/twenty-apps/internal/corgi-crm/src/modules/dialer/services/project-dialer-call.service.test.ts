@@ -37,6 +37,7 @@ const repository = (record: DialerCallRecord | null = call()) => {
   const state = new Map<string, DialerOutreachProjection>();
   const repo: DialerProjectionRepository = {
     getDialerCall: vi.fn(async () => record),
+    getCompany: vi.fn(async (id) => ({ id, name: 'Acme Advisors' })),
     getOutreachActivity: vi.fn(async (id) => state.get(id) ?? null),
     createOutreachActivity: vi.fn(async (projection) => {
       state.set(projection.id, projection);
@@ -90,6 +91,7 @@ describe('projectDialerCall', () => {
         recordingUrl: 'https://recordings.example/call-1',
       },
     ]);
+    expect(repo.getCompany).not.toHaveBeenCalled();
   });
 
   it('re-reads current call state and updates the same activity on replay', async () => {
@@ -215,6 +217,33 @@ describe('projectDialerCall', () => {
       name: 'Phone call - Direct Company - 2026-12-07',
     });
     expect([...state.values()][0]).not.toHaveProperty('contactId');
+  });
+
+  it('uses the linked company name when a person company relation is unresolved', async () => {
+    const companyId = '30000000-0000-4000-8000-000000000001';
+    const record = call({
+      companyId: null,
+      company: null,
+      person: {
+        id: '20000000-0000-4000-8000-000000000001',
+        companyId,
+        company: null,
+      },
+    });
+    const { repo, state } = repository(record);
+
+    await projectDialerCall({
+      dialerCallId: record.id,
+      repository: repo,
+      wholesalerReader: wholesalers,
+    });
+
+    expect([...state.values()][0]).toMatchObject({
+      companyId,
+      name: 'Phone call - Acme Advisors - 2026-12-07',
+    });
+    expect(repo.getCompany).toHaveBeenCalledOnce();
+    expect(repo.getCompany).toHaveBeenCalledWith(companyId);
   });
 
   it('skips a missing or non-company call target without creating bad outreach', async () => {

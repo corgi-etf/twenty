@@ -326,11 +326,11 @@ describe('production Telegram application verification', () => {
 });
 
 describe('application release contract', () => {
-  it('uses a new immutable app version for outreach intelligence', async () => {
+  it('uses a new immutable app version for dialer company names', async () => {
     const packageJson = JSON.parse(
       await fs.readFile(new URL('../package.json', import.meta.url), 'utf8'),
     );
-    assert.equal(packageJson.version, '1.5.0');
+    assert.equal(packageJson.version, '1.5.1');
   });
 
   it('builds against the SDK generation supported by the live 2.38.1 host', async () => {

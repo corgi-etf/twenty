@@ -44,6 +44,10 @@ errors, execution context, and Core GraphQL transport used by the projection all
 exist in that SDK generation; a future SDK bump must raise this tested contract
 deliberately.
 
+Version `1.5.1` resolves the company name by exact ID when a person-targeted
+Dialer Call carries a company ID but its joined company name is unavailable, so
+new Outreach Activity titles no longer incorrectly say “Company not linked.”
+
 The three custom CRM objects predate this app, so their universal identifiers are
 not guessed or committed. Immediately before packaging, use the short-lived
 deployment credential to resolve them from live metadata into the job

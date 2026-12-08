@@ -71,9 +71,11 @@ const recordingUrl = (record: DialerCallRecord): string | undefined => {
 const projectionFrom = ({
   record,
   wholesalerId,
+  companyName,
 }: {
   record: DialerCallRecord;
   wholesalerId: string;
+  companyName?: string;
 }): DialerOutreachProjection | null => {
   const company = record.company ?? record.person?.company ?? null;
   const companyId =
@@ -95,7 +97,7 @@ const projectionFrom = ({
     id: deterministicCorgiUuid('dialer-outreach-activity', sourceKey),
     name: formatActivityName({
       activityType: 'PHONE_CALL',
-      companyName: company?.name,
+      companyName,
       occurredAt,
     }),
     companyId,
@@ -170,9 +172,22 @@ export const projectDialerCall = async ({
       'Dialer call creator does not identify exactly one wholesaler',
     );
   }
+  const joinedCompany = record.company ?? record.person?.company ?? null;
+  const companyId =
+    optionalText(record.companyId) ??
+    optionalText(joinedCompany?.id) ??
+    optionalText(record.person?.companyId);
+  let companyName = optionalText(joinedCompany?.name);
+  if (companyId && !companyName) {
+    const resolvedCompany = await repository.getCompany(companyId);
+    if (resolvedCompany?.id === companyId) {
+      companyName = optionalText(resolvedCompany.name);
+    }
+  }
   const projection = projectionFrom({
     record,
     wholesalerId: wholesalers[0]!.id,
+    companyName,
   });
   if (!projection) {
     return { status: 'skipped', reason: 'missing_company' } as const;
